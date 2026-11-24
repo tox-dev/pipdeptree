@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import copy
 import itertools
 import json
+import pickle  # ruff: ignore[suspicious-pickle-import]  # Round trips only use self-generated data.
 import py_compile
 import re
 import sys
@@ -152,6 +154,28 @@ def test_render_text_notebook_bundle_is_repeatable() -> None:
     display = cast("MimeBundle", pipdeptree.render(packages="pipdeptree", depth=0))
 
     assert display._repr_mimebundle_() == display._repr_mimebundle_()
+
+
+@pytest.mark.parametrize("packages", ["pipdeptree", "package-that-does-not-exist"])
+@pytest.mark.parametrize("round_trip", [pytest.param(copy.copy, id="shallow"), pytest.param(copy.deepcopy, id="deep")])
+def test_render_text_can_be_copied(packages: str, round_trip: Callable[[str], str]) -> None:
+    result = pipdeptree.render(packages=packages, depth=0)
+
+    restored = round_trip(result)
+
+    assert (type(restored), restored) == (type(result), result)
+    assert cast("MimeBundle", restored)._repr_mimebundle_() == cast("MimeBundle", result)._repr_mimebundle_()
+
+
+@pytest.mark.parametrize("packages", ["pipdeptree", "package-that-does-not-exist"])
+@pytest.mark.parametrize("protocol", range(pickle.HIGHEST_PROTOCOL + 1))
+def test_render_text_can_be_pickled(packages: str, protocol: int) -> None:
+    result = pipdeptree.render(packages=packages, depth=0)
+
+    restored = pickle.loads(pickle.dumps(result, protocol=protocol))  # ruff: ignore[suspicious-pickle-usage] - Only load data serialized in this test.
+
+    assert (type(restored), restored) == (type(result), result)
+    assert cast("MimeBundle", restored)._repr_mimebundle_() == cast("MimeBundle", result)._repr_mimebundle_()
 
 
 @pytest.mark.parametrize(

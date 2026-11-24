@@ -184,6 +184,13 @@ class _RenderResult(str):  # ruff:ignore[subclass-builtin,non-empty-init-module]
         self._mermaid = mermaid
         return self
 
+    def __getnewargs_ex__(self) -> tuple[tuple[str], dict[str, str]]:
+        return (str(self),), {"mermaid": self._mermaid}
+
+    def __getstate__(self) -> tuple[None, dict[str, str]]:
+        # Legacy pickle protocols require explicitly provided slot state too.
+        return None, {"_mermaid": self._mermaid}
+
     def _repr_mimebundle_(
         self,
         include: Container[str] | None = None,
