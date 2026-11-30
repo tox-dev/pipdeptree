@@ -88,8 +88,7 @@ def _write(stream: TextIO, value: bytes, *, graphviz_format: str | None) -> None
     except UnicodeDecodeError:
         pass
     else:
-        buffer = getattr(stream, "buffer", None)
-        if buffer is not None and preserve_output_bytes:
+        if (buffer := getattr(stream, "buffer", None)) is not None and preserve_output_bytes:
             try:
                 text.encode(stream.encoding or "utf-8")
             except UnicodeEncodeError:
