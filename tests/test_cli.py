@@ -377,7 +377,7 @@ def test_cli_index_generated_project_directory_is_private(  # pragma: win32 no c
     modes: list[int] = []
     read = nab_model.read_pyproject_config
 
-    def record(path: Path, *, discover_workspace: bool) -> object:
+    def record(path: Path, *, discover_workspace: bool) -> nab_model.NabProjectConfig:
         modes.append(stat.S_IMODE(path.parent.stat().st_mode))
         return read(path, discover_workspace=discover_workspace)
 
