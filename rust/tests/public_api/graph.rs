@@ -61,6 +61,75 @@ fn judges_unique_dependencies_on_the_full_environment() {
 }
 
 #[test]
+fn follows_unique_dependencies_through_chains_and_cycles() {
+    let site = PackageSite::new();
+    for (position, (name, requires)) in [
+        ("web", "Requires-Dist: api\n"),
+        ("api", "Requires-Dist: store\n"),
+        ("store", "Requires-Dist: cache\n"),
+        ("cache", ""),
+        ("left", "Requires-Dist: right\nRequires-Dist: tail\n"),
+        ("right", "Requires-Dist: left\nRequires-Dist: tail\n"),
+        ("tail", ""),
+        ("entry", "Requires-Dist: head\n"),
+        ("head", "Requires-Dist: back\n"),
+        ("back", "Requires-Dist: head\n"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        site.write(
+            &format!("{name}-1.dist-info"),
+            &format!("Name: {name}\nVersion: 1\n{requires}"),
+        );
+        // Each package is twice the size of the one before, so a sum names the packages in it.
+        site.write_file(
+            format!("{name}-1.dist-info/RECORD"),
+            &format!("{name}.bin,,\n"),
+        );
+        site.write_file(format!("{name}.bin"), &"x".repeat(1 << position));
+    }
+
+    let output = execute_in(
+        &site,
+        &["--computed", "unique-deps-names,unique-deps-size", "--json"],
+    );
+    let value: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let unique = value
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| {
+            let computed = &entry["package"]["computed"];
+            format!(
+                "{}: {} {}",
+                entry["package"]["key"].as_str().unwrap(),
+                computed["unique_deps_names"],
+                computed["unique_deps_size"]
+            )
+        })
+        .collect::<Vec<_>>();
+
+    // A package that a cycle through itself keeps installed (head, through back) survives losing
+    // its other dependent, while packages that only depend on each other (left, right) go together.
+    assert_eq!(
+        unique,
+        [
+            "api: [\"cache\",\"store\"] \"12 B\"",
+            "back: [] \"0 B\"",
+            "cache: [] \"0 B\"",
+            "entry: [] \"0 B\"",
+            "head: [\"back\"] \"512 B\"",
+            "left: [\"right\",\"tail\"] \"96 B\"",
+            "right: [\"left\",\"tail\"] \"80 B\"",
+            "store: [\"cache\"] \"8 B\"",
+            "tail: [] \"0 B\"",
+            "web: [\"api\",\"cache\",\"store\"] \"14 B\"",
+        ]
+    );
+}
+
+#[test]
 fn reports_cycle_chains() {
     let site = PackageSite::new();
     site.write(

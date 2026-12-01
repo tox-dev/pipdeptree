@@ -97,6 +97,24 @@ fn preserves_wrapped_summary_licenses(
 }
 
 #[rstest]
+fn centers_the_summary_title_over_a_table_wider_than_any_format_width(
+    #[with(&"A".repeat(usize::from(u16::MAX)))] licensed_site: PackageSite,
+) {
+    let output = execute(&licensed_site, &["--summary", "--output", "rich"]);
+    let lines = text(&output).lines().collect::<Vec<_>>();
+
+    assert_eq!(
+        (
+            output.code,
+            lines[0].trim(),
+            display_width(lines[0]),
+            lines.iter().filter(|line| line.contains("AAAA")).count(),
+        ),
+        (0, "environment summary", display_width(lines[1]), 1)
+    );
+}
+
+#[rstest]
 fn renders_summary_licenses_with_unterminated_escapes(
     #[with(&format!("\x1b] {}", "\x1b[0000000000 ".repeat(40)))] licensed_site: PackageSite,
 ) {

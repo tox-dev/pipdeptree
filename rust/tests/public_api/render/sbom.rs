@@ -1,4 +1,6 @@
 use std::collections::BTreeSet;
+use std::fmt::Write as _;
+use std::time::{Duration, Instant};
 
 use cyclonedx_bom::prelude::{Bom, SpecVersion, Validate};
 use rstest::rstest;
@@ -376,6 +378,50 @@ fn renders_external_references_from_installed_metadata() {
         component(&value, "empty")
             .get("externalReferences")
             .is_none()
+    );
+}
+
+// Looking for a repeat by scanning the references collected so far costs the square of a
+// package's URL headers; the count keeps that several times over the budget in an optimized
+// build too.
+#[test]
+fn finds_repeated_external_references_without_rescanning() {
+    const URLS: usize = 100_000;
+    let urls = (0..URLS).fold(String::new(), |mut lines, number| {
+        let _ = writeln!(lines, "Project-URL: {number}, https://example.org/");
+        lines
+    });
+    let site = PackageSite::new();
+    site.write(
+        "demo-1.dist-info",
+        &format!("Name: demo\nVersion: 1\n{urls}{urls}"),
+    );
+
+    let (output, elapsed) = with_python(|python| {
+        let start = Instant::now();
+        let output = execute_with_python(
+            python,
+            &["--path", path(site.path()), "-o", "cyclonedx-json"],
+        );
+        (output, start.elapsed())
+    });
+
+    let value: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let references = component(&value, "demo")["externalReferences"]
+        .as_array()
+        .unwrap();
+    assert_eq!(
+        (
+            references.len(),
+            &references[URLS - 1]["comment"],
+            elapsed < Duration::from_secs(30),
+        ),
+        (
+            URLS,
+            &json!(format!("from packaging metadata Project-URL: {}", URLS - 1)),
+            true,
+        ),
+        "took {elapsed:?}"
     );
 }
 

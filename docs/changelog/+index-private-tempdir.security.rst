@@ -1,0 +1,1 @@
+Create the temporary directory for a generated ``from-index`` project with owner-only permissions on Unix. This protects requirements, local paths and index URLs from other local accounts while resolution runs and if a terminated process leaves the directory behind.

@@ -80,17 +80,29 @@ def main(args: Sequence[str] | None = None) -> int | None:
 def _write(stream: TextIO, value: bytes, *, graphviz_format: str | None) -> None:
     if not value:
         return
+    is_redirected = not stream.isatty()
+    is_graphviz_text = (graphviz_format or "").partition(":")[0] in _GRAPHVIZ_TEXT_FORMATS
+    preserve_output_bytes = is_redirected or is_graphviz_text
     try:
         text = value.decode()
     except UnicodeDecodeError:
         pass
     else:
+        if (buffer := getattr(stream, "buffer", None)) is not None and preserve_output_bytes:
+            try:
+                text.encode(stream.encoding or "utf-8")
+            except UnicodeEncodeError:
+                pass
+            else:
+                # Redirected freeze, DOT, and document output must retain the renderer's UTF-8 bytes.
+                buffer.write(value)
+                return
         try:
             stream.write(text)
         except UnicodeEncodeError:
             stream.write(text.encode(stream.encoding, "backslashreplace").decode(stream.encoding))
         return
-    if not stream.isatty() or (graphviz_format or "").partition(":")[0] in _GRAPHVIZ_TEXT_FORMATS:
+    if preserve_output_bytes:
         stream.buffer.write(value)
         return
     with tempfile.NamedTemporaryFile(suffix=f".{graphviz_format}", delete=False) as temporary:

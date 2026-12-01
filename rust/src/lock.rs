@@ -75,6 +75,11 @@ pub fn load(path: &Path, marker: &MarkerEnvironment) -> Result<Discovered, Error
         .into_iter()
         .filter(|package| applies(package.marker.as_deref(), marker))
         .collect::<Vec<_>>();
+    // Each dependency below copies the version of the package it names, so every name and version
+    // has to be within the length limit before the first requirement is built.
+    for package in &packages {
+        Package::synthetic(package_name(package)?, &package.version, &[])?;
+    }
     let versions = packages
         .iter()
         .filter_map(|package| {

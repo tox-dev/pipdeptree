@@ -269,6 +269,26 @@ fn rejects_pins_longer_than_the_identity_limit(#[case] requirement: &str, #[case
 }
 
 #[rstest]
+#[case::trailing_underscore("underscore")]
+#[case::empty("unnamed")]
+fn rejects_dependency_names_that_are_not_project_names(#[case] requirement: &str) {
+    let output = resolved_output(&["from-index", requirement]);
+
+    assert_eq!(
+        (
+            output.code,
+            output.stdout.is_empty(),
+            output.stderr.as_str()
+        ),
+        (
+            1,
+            true,
+            "package 'parent' has a dependency whose name is not a project name\n"
+        )
+    );
+}
+
+#[rstest]
 #[case::root(&[])]
 #[case::filtered(&["--packages", "parent[feature]"])]
 fn renders_parent_and_child_extras(#[case] flags: &[&str]) {
@@ -1064,9 +1084,33 @@ fn reports_missing_resolver_module() {
     &["from-index", "--pyproject", "missing.toml"],
     "source file does not exist"
 )]
+#[case::url_requirements(
+    &["from-index", "--requirements", "https://user:token@example.com/requirements.txt"],
+    "source file must be a local path, not a URL: https://example.com/requirements.txt"
+)]
+#[case::url_pyproject(
+    &["from-index", "--pyproject", "https://example.com/pyproject.toml"],
+    "source file must be a local path, not a URL: https://example.com/pyproject.toml"
+)]
 #[case::unsupported_url(
     &["from-index", "demo @ https://example.com/demo.whl"],
     "URL requirements are not supported"
+)]
+#[case::unsupported_bare_url(
+    &["from-index", "https://example.com/demo.whl"],
+    "URL requirements are not supported by the index resolver: https://example.com/demo.whl"
+)]
+#[case::unsupported_bare_url_credentials(
+    &["from-index", "https://user:secret@example.com/demo.whl"],
+    "URL requirements are not supported by the index resolver: https://example.com/demo.whl"
+)]
+#[case::unsupported_bare_vcs(
+    &["from-index", "hg+https://example.com/demo#egg=demo"],
+    "URL requirements are not supported by the index resolver: hg+https://example.com/demo#egg=demo"
+)]
+#[case::unsupported_uppercase_scheme(
+    &["from-index", "GIT+https://example.com/demo.git#egg=demo"],
+    "URL requirements are not supported by the index resolver: GIT+https://example.com/demo.git#egg=demo"
 )]
 #[case::unnamed_vcs(
     &["from-index", "git+https://example.com/demo.git"],
@@ -1129,6 +1173,22 @@ fn rejects_invalid_index_arguments(#[case] args: &[&str], #[case] expected: &str
     "source requirements cannot be constraints"
 )]
 #[case::constraint_extras(InvalidSource::ConstraintExtras, "cannot constrain extras")]
+#[case::url_include(
+    InvalidSource::UrlInclude,
+    "requirements.txt:1: a requirements include must be a local path, not a URL"
+)]
+#[case::url_constraint_include(
+    InvalidSource::UrlConstraintInclude,
+    "requirements.txt:1: a requirements include must be a local path, not a URL"
+)]
+#[case::url_line(
+    InvalidSource::UrlLine,
+    "URL requirements are not supported by the index resolver: https://example.com/demo.whl"
+)]
+#[case::url_editable(
+    InvalidSource::UrlEditable,
+    "URL requirements are not supported by the index resolver: https://example.com/demo"
+)]
 #[case::missing_local(InvalidSource::MissingLocal, "/./missing: No such file or directory")]
 #[case::local_without_pyproject(
     InvalidSource::LocalWithoutPyproject,
@@ -1173,6 +1233,10 @@ fn rejects_invalid_requirement_files(#[case] source: InvalidSource, #[case] expe
             fs::write(&constraints, "demo[extra]>=1").unwrap();
             "-c constraints.txt"
         }
+        InvalidSource::UrlInclude => "-r https://example.com/requirements.txt",
+        InvalidSource::UrlConstraintInclude => "-c https://example.com/constraints.txt",
+        InvalidSource::UrlLine => "https://example.com/demo.whl",
+        InvalidSource::UrlEditable => "-e https://example.com/demo",
         InvalidSource::MissingLocal => "./missing",
         InvalidSource::LocalWithoutPyproject => {
             fs::create_dir(&local).unwrap();
@@ -1447,6 +1511,10 @@ enum InvalidSource {
     ConstraintEditable,
     ConstraintEditableVcs,
     ConstraintExtras,
+    UrlInclude,
+    UrlConstraintInclude,
+    UrlLine,
+    UrlEditable,
     MissingLocal,
     LocalWithoutPyproject,
     LocalWithoutName,

@@ -221,6 +221,14 @@ def resolved(
             ),
         },
     }
+    if '"underscore"' in source:
+        # packaging reads ``helper_`` as a name, and canonicalizing it leaves the hyphen last.
+        pins["helper-"] = Version("1")
+        dependencies["parent"] += ("helper-",)
+        declarations["parent"]["helper-"] = ()
+    if '"unnamed"' in source:
+        dependencies["parent"] += ("",)
+        declarations["parent"][""] = ()
     if chain:
         pins.update(chain=Version("1"), other=Version("1"), plain=Version("1"))
         dependencies.update(chain=("parent",), other=("parent",), plain=("parent",))
