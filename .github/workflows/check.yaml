@@ -32,7 +32,7 @@ jobs:
         background: true
         run: sudo apt-get install graphviz -y
       - name: 🐍 Install uv
-        uses: astral-sh/setup-uv@v10.3.3
+        uses: astral-sh/setup-uv@v10.4.0
         with:
           version: latest-known
           python-version: "3.15"
@@ -44,7 +44,7 @@ jobs:
       - name: 🧹 Check lints
         run: cargo clippy --all-targets --all-features -- -D warnings
       - name: 🦀 Install coverage tool
-        uses: taiki-e/install-action@v2.90.5
+        uses: taiki-e/install-action@v2.90.8
         with:
           tool: cargo-llvm-cov
       - name: ⏳ Wait for Graphviz
@@ -101,7 +101,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: 🐍 Install uv
-        uses: astral-sh/setup-uv@v10.3.3
+        uses: astral-sh/setup-uv@v10.4.0
         with:
           version: latest-known
           python-version: "3.15"
