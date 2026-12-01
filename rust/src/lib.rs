@@ -16,6 +16,7 @@ mod error;
 mod graph;
 mod index;
 mod lock;
+mod marker;
 mod metadata;
 mod options;
 mod process;

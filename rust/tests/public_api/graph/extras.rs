@@ -1,7 +1,8 @@
 use std::time::{Duration, Instant};
 
 use super::super::common::{
-    PackageSite, execute, execute_in, execute_with_python, extra_clauses, stdout, with_python,
+    PackageSite, branching_chain, crossed_containment, execute, execute_in, execute_with_python,
+    extra_clauses, stdout, with_python,
 };
 use super::{
     ActiveExtraGraph, active_extra_site, branch_contains, collect_tree_names, complex_site,
@@ -582,6 +583,139 @@ const ACTIVATED: (&str, bool) = (
     false,
 );
 const REJECTED: (&str, bool) = ("root==1\n", true);
+const MANDATORY: (&str, bool) = ("root==1\n└── child [required: Any, installed: 1]\n", false);
+const ABSENT: (&str, bool) = ("root==1\n", false);
+
+#[rstest]
+#[case::and_binds_tighter_than_or(
+    "python_version >= '3' or python_version < '3' and python_version < '3'",
+    MANDATORY
+)]
+#[case::or_after_and(
+    "python_version < '3' and python_version >= '3' or extra == 'z'",
+    ACTIVATED
+)]
+#[case::group(
+    "(python_version < '3' or extra == 'z') and python_version >= '3'",
+    ACTIVATED
+)]
+#[case::nested_groups_and_quoted_keywords("((os_name != ') and (') and extra == \"z\")", ACTIVATED)]
+#[case::no_whitespace("python_version>='3'and extra=='z'", ACTIVATED)]
+#[case::ignored_comparison("os_name ~= 'posix' and extra == 'z'", ACTIVATED)]
+#[case::only_ignored_comparisons("os_name ~= 'posix'", MANDATORY)]
+#[case::negated_extra("extra != 'z'", MANDATORY)]
+#[case::extra_and_its_negation("extra != 'z' and extra == 'z'", ABSENT)]
+#[case::extra_without_another("extra == 'z' and extra != 'y'", ACTIVATED)]
+#[case::two_extras_at_once("extra == 'z' and extra == 'y'", ABSENT)]
+#[case::any_of_three_extras("extra == 'y' or (extra == 'x' or extra == 'z')", ACTIVATED)]
+#[case::invalid_extra_name("extra == 'not a name' or extra == 'z'", ACTIVATED)]
+#[case::unclosed_group("(extra == 'z'", REJECTED)]
+#[case::unopened_group("extra == 'z')", REJECTED)]
+#[case::missing_operator("(extra == 'z') extra == 'y'", REJECTED)]
+#[case::trailing_operator("extra == 'z' or", REJECTED)]
+#[case::operator_without_whitespace("extra == 'z' or(extra == 'y')", REJECTED)]
+fn evaluates_requirement_markers(#[case] marker: &str, #[case] expected: (&str, bool)) {
+    let site = PackageSite::new();
+    site.write(
+        "root-1.dist-info",
+        &format!("Name: root\nVersion: 1\nRequires-Dist: child;{marker}\n"),
+    );
+    site.write("child-1.dist-info", "Name: child\nVersion: 1\n");
+
+    let output = execute(&[
+        "--path",
+        site.path().to_str().unwrap(),
+        "--packages",
+        "root[z]",
+    ]);
+
+    assert_eq!(
+        (
+            stdout(&output),
+            output
+                .stderr
+                .contains("Invalid requirement found in root: child;")
+        ),
+        expected
+    );
+}
+
+#[rstest]
+#[case::containment_comparisons(vec![crossed_containment(18)])]
+#[case::branching_chain(vec![branching_chain()])]
+#[case::many_markers((0..1000).map(crossed_extras).collect::<Vec<_>>())]
+fn evaluates_requirement_markers_in_time_proportional_to_their_length(
+    #[case] markers: Vec<String>,
+) {
+    let inactive = markers
+        .iter()
+        .map(|marker| format!("Requires-Dist: child;{marker}\n"))
+        .collect::<Vec<_>>()
+        .concat();
+    let site = PackageSite::new();
+    site.write(
+        "root-1.dist-info",
+        &format!("Name: root\nVersion: 1\n{inactive}Requires-Dist: child; extra == 'z'\n"),
+    );
+    site.write("child-1.dist-info", "Name: child\nVersion: 1\n");
+
+    let (output, elapsed) = with_python(|python| {
+        let start = Instant::now();
+        let output = execute_with_python(
+            python,
+            &[
+                "--path",
+                site.path().to_str().unwrap(),
+                "--packages",
+                "root[z]",
+            ],
+        );
+        (output, start.elapsed())
+    });
+
+    assert_eq!(
+        (
+            (
+                stdout(&output),
+                output
+                    .stderr
+                    .contains("Invalid requirement found in root: child;")
+            ),
+            elapsed < Duration::from_secs(1),
+        ),
+        (ACTIVATED, true),
+        "took {elapsed:?}"
+    );
+}
+
+// No extra name repeats on another line, so a process that keeps what it parsed of each marker
+// grows with every line.
+fn crossed_extras(line: usize) -> String {
+    (0..8)
+        .map(|index| format!("extra == 'a{line}x{index}' and extra == 'b{line}x{index}'"))
+        .collect::<Vec<_>>()
+        .join(" or ")
+}
+
+#[test]
+fn ends_a_direct_reference_at_the_semicolon_after_whitespace() {
+    let site = PackageSite::new();
+    site.write(
+        "root-1.dist-info",
+        concat!(
+            "Name: root\nVersion: 1\n",
+            "Requires-Dist: child @ https://example.invalid/a;b ; extra == 'z'\n",
+        ),
+    );
+    site.write("child-1.dist-info", "Name: child\nVersion: 1\n");
+
+    let output = execute_in(&site, &["--packages", "root[z]"]);
+
+    assert_eq!(
+        stdout(&output),
+        "root==1\n└── child [required: Any, installed: 1, extra: z]\n"
+    );
+}
 
 #[test]
 fn collects_extras_behind_containment_markers() {

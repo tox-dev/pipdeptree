@@ -4,9 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
-use pep508_rs::{
-    PackageName, Pep508Error, Requirement, VerbatimUrl, VersionOrUrl, expand_env_vars,
-};
+use pep508_rs::{PackageName, Requirement, VerbatimUrl, VersionOrUrl, expand_env_vars};
 use percent_encoding::percent_decode_str;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{PyAnyMethods, PyModule};
@@ -19,9 +17,10 @@ use tempfile::TempDir;
 use url::Url;
 
 use crate::Error;
+use crate::marker::{Marker, split_requirement};
 use crate::metadata::{
-    Discovered, DiscoveryWarning, Package, ResolvedDeclaration, ResolvedEdge, printable,
-    printable_lines,
+    Discovered, DiscoveryWarning, MAX_REQUIREMENT_LENGTH, MAX_WHITESPACE_RUN, Package,
+    ResolvedDeclaration, ResolvedEdge, oversized_requirement, printable, printable_lines,
 };
 
 const RESOLVER_IMPORT_ERROR: &str =
@@ -458,21 +457,39 @@ fn parse_requirement(
     constraint: bool,
     inputs: &mut Inputs,
 ) -> Result<(), Error> {
+    // The parser reads an extras list and a whitespace run in a URL in quadratic time, so a
+    // requirement over either limit is rejected before parsing and located like an invalid one.
+    if oversized_requirement(raw) {
+        let place = location
+            .map_or_default(|location| format!("{}:{}: ", location.file.display(), location.line));
+        return Err(Error::message(format!(
+            "{place}requirement is longer than {MAX_REQUIREMENT_LENGTH} bytes before its marker \
+             or has more than {MAX_WHITESPACE_RUN} whitespace characters in a row after its '@'"
+        )));
+    }
     // The parser's error repeats the whole input. An include can name a file that holds a
     // credential rather than requirements, so a line read from a file is reported by location.
-    let invalid = |error: Pep508Error<VerbatimUrl>| {
-        Error::message(location.map_or_else(
-            || error.to_string(),
-            |location| {
-                format!(
-                    "{}:{}: invalid requirement",
-                    location.file.display(),
-                    location.line
-                )
-            },
-        ))
+    let invalid = |error: String| {
+        Error::message(location.map_or(error, |location| {
+            format!(
+                "{}:{}: invalid requirement",
+                location.file.display(),
+                location.line
+            )
+        }))
     };
-    let requirement = match Requirement::<VerbatimUrl>::from_str(raw) {
+    // pep508_rs would fold the marker into a decision diagram that its length does not bound, so
+    // it parses the requirement without the marker, which reaches the resolver as written.
+    let (specifier, marker) = split_requirement(raw);
+    let parsed = Requirement::<VerbatimUrl>::from_str(specifier)
+        .map_err(|error| error.to_string())
+        .and_then(|requirement| match marker {
+            Some(marker) if Marker::parse(marker, None).is_none() => {
+                Err(format!("invalid marker: {}", marker.trim()))
+            }
+            _ => Ok(requirement),
+        });
+    let requirement = match parsed {
         Ok(requirement) => requirement,
         Err(error) if looks_like_source(raw) && raw.contains(" @ ") => return Err(invalid(error)),
         Err(_) if looks_like_source(raw) => {
@@ -493,14 +510,21 @@ fn parse_requirement(
                 "the index resolver cannot constrain extras: {raw}"
             )));
         }
-        inputs.constraints.push(requirement.to_string());
+        inputs.constraints.push(with_marker(&requirement, marker));
         return Ok(());
     }
     if let Some(VersionOrUrl::Url(url)) = &requirement.version_or_url {
         return translate_url(requirement.name.to_string(), url, inputs);
     }
-    inputs.requirements.push(requirement.to_string());
+    inputs.requirements.push(with_marker(&requirement, marker));
     Ok(())
+}
+
+fn with_marker(requirement: &Requirement<VerbatimUrl>, marker: Option<&str>) -> String {
+    marker.map_or_else(
+        || requirement.to_string(),
+        |marker| format!("{requirement} ; {}", marker.trim()),
+    )
 }
 
 fn translate_source(raw: &str, base: &Path, inputs: &mut Inputs) -> Result<(), Error> {

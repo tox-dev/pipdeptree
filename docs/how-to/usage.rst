@@ -326,6 +326,10 @@ needs ``./`` in front.
 The resolver can pin a package whose name or version is longer than 255 bytes. pipdeptree stops with an error such as
 ``package 'version' is longer than 255 bytes`` instead of rendering it.
 
+A requirement with more than 4096 bytes before its marker, or with more than 32 whitespace characters in a row after
+the ``@`` of a URL requirement, also stops the command before pipdeptree parses it. The error names the file and line of
+one read from a requirements file.
+
 The resolver also accepts a dependency on a name that ends in an underscore, such as ``helper_``, which is not a project
 name. pipdeptree stops with ``package 'app' has a dependency whose name is not a project name``, where ``app`` is the
 package that declares it.
@@ -846,7 +850,9 @@ pipdeptree warns about conflicting and circular dependencies on stderr. Control 
 
 A ``Requires-Dist`` entry that does not parse produces an ``Invalid requirement found`` warning, and pipdeptree leaves
 it out of the tree. pipdeptree treats a marker longer than 1024 bytes or with more than 16 ``extra`` comparisons the
-same way without parsing it, because the time and memory to parse a marker can grow exponentially with its comparisons.
+same way without parsing it. The same holds for an entry with more than 4096 bytes before its marker, or with more
+than 32 whitespace characters in a row after the ``@`` of a URL requirement, because the time to parse an extras list
+or a URL with whitespace in it grows with the square of that length.
 
 .. code-block:: console
 

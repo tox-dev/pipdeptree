@@ -334,23 +334,21 @@ fn selects_the_children_of_an_edge_once(#[case] args: &[&str], #[case] requireme
 }
 
 // Each specifier check clones the installed version, one allocation per string segment of its
-// local label, and each of the 2,000 top-level packages shows the lib -> ghost edge in its own
+// local label, and each of the 10,000 top-level packages shows the lib -> ghost edge in its own
 // tree. The version stays within the 255-byte cap, or ghost would count as not installed and skip
-// the check.
+// the check, and every specifier holds, so no check stops early. The requirement fills the
+// 4096-byte cap.
 #[test]
 fn checks_each_rich_edge_for_conflicts_once() {
     let site = super::PackageSite::new();
-    for number in 0..2000 {
+    for number in 0..10_000 {
         write_requiring(&site, &format!("app{number}"), &["lib"]);
     }
     site.write(
         "lib-1.dist-info",
         &format!(
             "Name: lib\nVersion: 1\nRequires-Dist: ghost{}\n",
-            (0..30000)
-                .map(|number| format!("!=0.{number}"))
-                .collect::<Vec<_>>()
-                .join(",")
+            vec![">0"; 1364].join(",")
         ),
     );
     site.write(
@@ -361,7 +359,7 @@ fn checks_each_rich_edge_for_conflicts_once() {
 
     assert_eq!(
         (text(&output).matches("1+a.").count(), elapsed < BUDGET),
-        (2000, true),
+        (10_000, true),
         "took {elapsed:?}"
     );
 }

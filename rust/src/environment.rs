@@ -212,17 +212,36 @@ impl InterpreterInfo {
     }
 
     fn query(processes: &dyn ProcessRunner, interpreter: &Path) -> Result<Self, Error> {
-        // Resolve explicit relative paths before the child changes into an empty directory.
-        // The process runner handles command lookup for bare names.
+        // The child starts outside the user's working directory, where nothing from it can shadow a
+        // module or pose as an installed distribution; an explicit relative interpreter path
+        // therefore resolves against the user's directory first. The process runner looks up bare
+        // names on PATH.
         let interpreter = if is_program_name(interpreter) {
             interpreter.to_path_buf()
         } else {
             comparable_path(interpreter)
         };
+        // On Unix that is the root: a fresh temporary directory sits below the shared /tmp, whose
+        // files a version-manager shim or a relative PYTHONPATH entry would pick up. Windows gives
+        // each user a private temporary directory.
+        #[cfg(unix)]
+        let directory = Path::new("/");
+        #[cfg(not(unix))]
+        let temporary = tempfile::tempdir()?;
+        #[cfg(not(unix))]
+        let directory = temporary.path();
+        // Relative and empty PYTHONPATH entries would resolve against the root, so drop them.
+        let search = env::var_os("PYTHONPATH")
+            .filter(|_| cfg!(unix))
+            .map(|search| {
+                let absolute = env::split_paths(&search).filter(|entry| entry.is_absolute());
+                ("PYTHONPATH", env::join_paths(absolute).unwrap_or_default())
+            });
         let output = processes
             .run(
                 &ProcessRequest::new(interpreter, ["-c".to_string(), interpreter_query()])
-                    .in_directory(tempfile::tempdir()?.path()),
+                    .in_directory(directory)
+                    .with_environment(search),
             )
             .map_err(|error| {
                 Error::message(format!("Failed to query custom interpreter: {error}"))
