@@ -171,6 +171,41 @@ def test_cli_escapes_characters_stdout_cannot_encode(
     assert (code, output.getvalue()) == (0, f"app==2.0{os.linesep}demo\\xe9==0.1{os.linesep}".encode())
 
 
+def test_cli_graphviz_dot_preserves_utf8_on_cp932_stdout(
+    entry_point: Callable[[Sequence[str] | None], int | None], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    info = tmp_path / "demo-1.dist-info"
+    info.mkdir()
+    (info / "METADATA").write_text('Name: demo\nVersion: 1.0ソ"\n', encoding="utf-8")
+    output = io.BytesIO()
+    stream = io.TextIOWrapper(output, encoding="cp932", write_through=True)
+    monkeypatch.setattr(sys, "stdout", stream)
+
+    assert entry_point(["--path", str(tmp_path), "-o", "graphviz-dot"]) == 0
+    stream.flush()
+    assert '1.0ソ\\"'.encode() in output.getvalue()
+
+
+def test_cli_freeze_preserves_utf8_on_cp1252_stdout(
+    entry_point: Callable[[Sequence[str] | None], int | None], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    info = tmp_path / "plugin-1.dist-info"
+    info.mkdir()
+    (info / "METADATA").write_text("Name: plugin\nVersion: 1\n", encoding="utf-8")
+    (info / "direct_url.json").write_text(
+        '{"url": "http://attacker/plugin.whl#Â…--index-url=http://attacker/simple", "archive_info": {}}',
+        encoding="utf-8",
+    )
+    output = io.BytesIO()
+    stream = io.TextIOWrapper(output, encoding="cp1252", write_through=True)
+    monkeypatch.setattr(sys, "stdout", stream)
+
+    assert entry_point(["--path", str(tmp_path), "-o", "freeze"]) == 0
+    stream.flush()
+    assert b"\xc3\x82\xe2\x80\xa6--index-url" in output.getvalue()
+    assert b"\xc2\x85--index-url" not in output.getvalue()
+
+
 def test_cli_error(
     entry_point: Callable[[Sequence[str] | None], int | None], capsys: pytest.CaptureFixture[str]
 ) -> None:
