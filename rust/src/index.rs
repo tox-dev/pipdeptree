@@ -4,7 +4,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
-use pep508_rs::{Pep508Error, Requirement, VerbatimUrl, VersionOrUrl, expand_env_vars};
+use pep508_rs::{
+    PackageName, Pep508Error, Requirement, VerbatimUrl, VersionOrUrl, expand_env_vars,
+};
 use percent_encoding::percent_decode_str;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{PyAnyMethods, PyModule};
@@ -18,7 +20,8 @@ use url::Url;
 
 use crate::Error;
 use crate::metadata::{
-    Discovered, DiscoveryWarning, Package, ResolvedDeclaration, ResolvedEdge, printable_lines,
+    Discovered, DiscoveryWarning, Package, ResolvedDeclaration, ResolvedEdge, printable,
+    printable_lines,
 };
 
 const RESOLVER_IMPORT_ERROR: &str =
@@ -819,6 +822,14 @@ fn adapt_result(result: &pyo3::Bound<'_, pyo3::PyAny>) -> Result<Discovered, Err
         let by_child = requirements.get_item(&parent)?;
         let mut edges = Vec::new();
         for child in children {
+            // The graph parses each name as a requirement. The resolver accepts a name that ends
+            // in an underscore, which PEP 508 does not, and `PackageName` accepts an empty one.
+            if child.is_empty() || PackageName::from_str(&child).is_err() {
+                return Err(Error::message(format!(
+                    "package '{}' has a dependency whose name is not a project name",
+                    printable(&parent)
+                )));
+            }
             let records = by_child.get_item(&child)?;
             let mut found = false;
             for record in records.try_iter()? {
