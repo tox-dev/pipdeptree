@@ -348,12 +348,14 @@ fn renders_empty_summary() {
     );
 }
 
-#[test]
-fn ignores_invalid_requires_python_in_summaries() {
+#[rstest]
+#[case::invalid("invalid".to_string())]
+#[case::oversized(format!(">=9{}", ".0".repeat(2048)))]
+fn ignores_unusable_requires_python_in_summaries(#[case] requires_python: String) {
     let site = PackageSite::new();
     site.write(
         "invalid-1.dist-info",
-        "Name: invalid\nVersion: 1\nRequires-Python: invalid\n",
+        &format!("Name: invalid\nVersion: 1\nRequires-Python: {requires_python}\n"),
     );
     site.write(
         "valid-1.dist-info",

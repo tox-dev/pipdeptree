@@ -13,6 +13,7 @@ use std::sync::OnceLock;
 use pep508_rs::pep440_rs::Version;
 
 use crate::Error;
+use crate::marker::split_requirement;
 use crate::process::ProcessRunner;
 
 mod direct_url;
@@ -190,9 +191,11 @@ impl Package {
             .map_or_else(|| "(N/A)".to_string(), |value| format!("({value})"))
     }
 
+    // Comparing versions pads the shorter release with zeros, so sorting and ranking a long
+    // specifier list grows with the square of its length.
     pub fn requires_python(&self) -> Option<&str> {
         match self.metadata.get_all("requires-python") {
-            Some([value]) => Some(value),
+            Some([value]) if value.len() <= MAX_REQUIREMENT_LENGTH => Some(value),
             _ => None,
         }
     }
@@ -733,8 +736,8 @@ const fn oversized_identity(name: &str, version: &str) -> Option<&'static str> {
     }
 }
 
-// pep508_rs parses a marker into a decision diagram whose size can double with each `extra`
-// comparison, so a marker over either limit is rejected before parsing.
+// A marker over either limit is rejected before parsing. `Marker` evaluates one in time and
+// memory proportional to its length, so the limits only bound what a single requirement costs.
 pub const MAX_MARKER_LENGTH: usize = 1024;
 pub const MAX_MARKER_EXTRAS: usize = 16;
 
@@ -745,6 +748,24 @@ pub fn oversized_marker(marker: &str) -> bool {
             .filter(|word| *word == "extra")
             .count()
             > MAX_MARKER_EXTRAS
+}
+
+// pep508_rs copies the whole requirement once for each extra and, at each whitespace character of
+// a URL, reads to the end of the run to see whether the URL ends there, so the time to parse the
+// text in front of the marker grows with the square of its length and of a whitespace run. A
+// signed archive URL runs to about two kilobytes, and a path with spaces holds them one at a time.
+pub const MAX_REQUIREMENT_LENGTH: usize = 4096;
+pub const MAX_WHITESPACE_RUN: usize = 32;
+
+pub fn oversized_requirement(raw: &str) -> bool {
+    let (text, _) = split_requirement(raw);
+    // The URL follows the first `@`, and a `;` with no whitespace after it belongs to the URL, so
+    // a run counts wherever it comes after the `@`.
+    let url = raw.split_once('@').map_or("", |(_, url)| url);
+    text.len() > MAX_REQUIREMENT_LENGTH
+        || url
+            .split(|character: char| !character.is_whitespace())
+            .any(|run| run.chars().count() > MAX_WHITESPACE_RUN)
 }
 
 // Package strings reach terminals, which act on ESC, BEL, CR and C1 sequences, and `dot`, which
