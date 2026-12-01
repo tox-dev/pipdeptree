@@ -215,8 +215,15 @@ fn rich_table(
             format!("+{first_bar}+{second_bar}+"),
         )
     };
-    let width = first + second + 7;
-    let mut lines = vec![format!("{title:^width$}"), top];
+    // Off a terminal a long license widens the table without bound, and format! panics on a
+    // width above u16::MAX, so the title is padded by hand.
+    let margin = (first + second + 7).saturating_sub(display_width(title));
+    let title = format!(
+        "{}{title}{}",
+        " ".repeat(margin / 2),
+        " ".repeat(margin - margin / 2)
+    );
+    let mut lines = vec![title, top];
     for (label, value) in rows {
         for (index, value) in textwrap::wrap(value, second).iter().enumerate() {
             let label = if index == 0 { label.as_str() } else { "" };
