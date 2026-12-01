@@ -2,6 +2,8 @@ use super::super::common::{PackageSite, execute, execute_in, stdout};
 use super::{collect_tree_names, complex_site, visible_names};
 use rstest::rstest;
 use serde_json::Value;
+use std::fmt::Write as _;
+use std::time::{Duration, Instant};
 
 #[test]
 fn selects_missing_requirements_in_reverse_filters() {
@@ -70,6 +72,84 @@ fn keeps_shared_dependencies_of_excluded_packages() {
     assert_eq!(
         (output.code, visible_names(&output), output.stderr.as_str()),
         (0, vec!["keeper".to_string(), "shared".to_string()], "")
+    );
+}
+
+// Rescanning a dependency's holders on every edge that reaches it was quadratic in the requirements
+// one package has on it; zkeep holds it too, so no scan could stop early.
+#[test]
+fn excludes_dependencies_in_time_linear_in_requirements() {
+    let requires = (0..150_000).fold(String::new(), |mut lines, number| {
+        let _ = writeln!(lines, "Requires-Dist: shared!={number}.5");
+        lines
+    });
+    let site = PackageSite::new();
+    site.write(
+        "doomed-1.dist-info",
+        &format!("Name: doomed\nVersion: 1\n{requires}"),
+    );
+    site.write("shared-1.dist-info", "Name: shared\nVersion: 1\n");
+    site.write(
+        "zkeep-1.dist-info",
+        "Name: zkeep\nVersion: 1\nRequires-Dist: shared\n",
+    );
+
+    let start = Instant::now();
+    let output = execute_in(&site, &["--exclude", "doomed", "--exclude-dependencies"]);
+    let elapsed = start.elapsed();
+
+    assert_eq!(
+        (stdout(&output), elapsed < Duration::from_secs(10)),
+        ("zkeep==1\n└── shared [required: Any, installed: 1]\n", true),
+        "took {elapsed:?}"
+    );
+}
+
+#[rstest]
+#[case::forward(&["--exclude", "doomed"], &["core", "plugin"])]
+#[case::reverse(
+    &["--exclude", "lonely", "--reverse"],
+    &["core", "doomed", "plugin", "repeated"]
+)]
+fn counts_repeated_requirements_of_excluded_packages(
+    #[case] args: &[&str],
+    #[case] expected: &[&str],
+) {
+    let site = PackageSite::new();
+    site.write(
+        "doomed-1.dist-info",
+        "Name: doomed\nVersion: 1\nRequires-Dist: repeated\n",
+    );
+    site.write(
+        "repeated-1.dist-info",
+        concat!(
+            "Name: repeated\n",
+            "Version: 1\n",
+            "Requires-Dist: core\n",
+            "Requires-Dist: core<2\n",
+            "Requires-Dist: lonely\n",
+            "Requires-Dist: lonely<2\n",
+        ),
+    );
+    site.write(
+        "core-1.dist-info",
+        "Name: core\nVersion: 1\nRequires-Dist: plugin\n",
+    );
+    site.write(
+        "plugin-1.dist-info",
+        "Name: plugin\nVersion: 1\nRequires-Dist: core\n",
+    );
+    site.write("lonely-1.dist-info", "Name: lonely\nVersion: 1\n");
+
+    let output = execute_in(
+        &site,
+        &[args, &["--exclude-dependencies", "--json"]].concat(),
+    );
+    let expected = expected.iter().map(ToString::to_string).collect::<Vec<_>>();
+
+    assert_eq!(
+        (output.code, visible_names(&output), output.stderr.as_str()),
+        (0, expected, "")
     );
 }
 

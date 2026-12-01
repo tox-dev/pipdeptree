@@ -163,24 +163,31 @@ impl Graph {
         marked: &mut [bool],
     ) {
         let mut forward = vec![Vec::new(); self.nodes.len()];
-        let mut backward = vec![Vec::new(); self.nodes.len()];
-        for (parent, edges) in forward.iter_mut().enumerate() {
+        // Repeated requirements are separate edges, so a package can hold another any number of
+        // times; counting the edges still held keeps this linear where rescanning the holders
+        // of a dependency on every edge that reaches it would be quadratic.
+        let mut holders = vec![0_usize; self.nodes.len()];
+        for parent in 0..self.nodes.len() {
             for target in self.active_targets(parent) {
-                edges.push(target);
-                backward[target].push(parent);
+                let (holder, candidate) = if reverse {
+                    (target, parent)
+                } else {
+                    (parent, target)
+                };
+                forward[holder].push(candidate);
+                holders[candidate] += 1;
             }
-        }
-        if reverse {
-            std::mem::swap(&mut forward, &mut backward);
         }
         for seed in seeds {
             marked[*seed] = true;
         }
+        // Every excluded package leaves the queue exactly once and releases its edges then, so a
+        // count reaches zero when the last holder is excluded.
         let mut queue = seeds.iter().copied().collect::<VecDeque<_>>();
         while let Some(index) = queue.pop_front() {
             for candidate in &forward[index] {
-                if !marked[*candidate] && backward[*candidate].iter().all(|holder| marked[*holder])
-                {
+                holders[*candidate] -= 1;
+                if holders[*candidate] == 0 && !marked[*candidate] {
                     marked[*candidate] = true;
                     queue.push_back(*candidate);
                 }
