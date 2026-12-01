@@ -319,6 +319,11 @@ with the default application.
 pipdeptree stops ``dot`` and exits with an error when the layout takes longer than 300 seconds. For a graph that needs
 more time, write ``-o graphviz-dot`` to a file and run ``dot`` on it yourself.
 
+pipdeptree's output is what ``dot`` writes to its standard output. ``dot`` runs in an empty temporary directory, so a
+file that a format writes beside its output, such as the ``node<N>.png`` textures of ``vrml``, never lands in your
+working directory and is not kept. To get those files as well, write ``-o graphviz-dot`` to a file and run ``dot`` on
+it yourself.
+
 summary
 -------
 
