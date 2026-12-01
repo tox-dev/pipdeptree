@@ -624,6 +624,22 @@ fn freezes_arbitrary_versions() {
 }
 
 #[test]
+fn freezes_no_pin_that_ends_in_an_archive_suffix() {
+    let site = PackageSite::new();
+    site.write(
+        "demo-1.0+x.tar.gz.dist-info",
+        "Name: demo\nVersion: 1.0+x.tar.gz\n",
+    );
+
+    let output = execute_in(&site, &["--freeze"]);
+
+    assert_eq!(
+        (output.code, stdout(&output), output.stderr.as_str()),
+        (0, "demo==1.0+x.tar-gz\n", "")
+    );
+}
+
+#[test]
 fn replaces_control_characters_in_header_values() {
     let site = PackageSite::new();
     site.write(
