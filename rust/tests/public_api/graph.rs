@@ -26,6 +26,43 @@ fn names_the_distribution_with_an_invalid_requirement() {
     );
 }
 
+#[rstest]
+#[case::length_at_limit("child @ x:", "z", 4085, " ; python_version > '1'", true)]
+#[case::length_over_limit("child @ x:", "z", 4086, " ; python_version > '1'", false)]
+#[case::extras_at_limit("child[a", ",a", 2044, "]", true)]
+#[case::extras_over_limit("child[a", ",a", 2045, "]", false)]
+#[case::run_at_limit("child @ x:", " ", 32, "y", true)]
+#[case::run_over_limit("child @ x:", " ", 33, "y", false)]
+#[case::run_of_tabs_in_a_url_with_a_semicolon("child @ x:;a", "\t", 33, "y", false)]
+#[case::run_outside_a_url("child", " ", 33, ">=1", true)]
+fn caps_requirement_text_before_parsing(
+    #[case] head: &str,
+    #[case] filler: &str,
+    #[case] count: usize,
+    #[case] tail: &str,
+    #[case] accepted: bool,
+) {
+    let requirement = format!("{head}{}{tail}", filler.repeat(count));
+    let site = PackageSite::new();
+    site.write(
+        "root-1.dist-info",
+        &format!("Name: root\nVersion: 1\nRequires-Dist: {requirement}\n"),
+    );
+    site.write("child-1.dist-info", "Name: child\nVersion: 1\n");
+
+    let output = execute(&["--path", site.path().to_str().unwrap(), "-p", "root"]);
+
+    assert_eq!(
+        (
+            stdout(&output).lines().count(),
+            output
+                .stderr
+                .contains("Invalid requirement found in root: child"),
+        ),
+        (1 + usize::from(accepted), !accepted)
+    );
+}
+
 #[test]
 fn judges_unique_dependencies_on_the_full_environment() {
     let site = PackageSite::new();
@@ -111,6 +148,32 @@ fn keeps_duplicate_requirement_edges() {
             stdout(&output).contains("child [required: >=2, installed: 1]"),
         ),
         (1, true, true)
+    );
+}
+
+#[test]
+fn merges_only_requirements_with_the_same_marker() {
+    let site = PackageSite::new();
+    site.write(
+        "root-1.dist-info",
+        concat!(
+            "Name: root\nVersion: 1\n",
+            "Requires-Dist: child; python_version >= '3'\n",
+            "Requires-Dist: child; python_version >= '3'\n",
+            "Requires-Dist: child; python_version >= '2'\n",
+        ),
+    );
+    site.write("child-1.dist-info", "Name: child\nVersion: 1\n");
+
+    let output = execute_in(&site, &["--packages", "root"]);
+
+    assert_eq!(
+        stdout(&output),
+        concat!(
+            "root==1\n",
+            "├── child [required: Any, installed: 1]\n",
+            "└── child [required: Any, installed: 1]\n",
+        )
     );
 }
 

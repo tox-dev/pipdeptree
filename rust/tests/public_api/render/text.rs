@@ -347,7 +347,7 @@ fn checks_each_rich_edge_for_conflicts_once() {
         "lib-1.dist-info",
         &format!(
             "Name: lib\nVersion: 1\nRequires-Dist: ghost{}\n",
-            (0..30000)
+            (0..450)
                 .map(|number| format!("!=0.{number}"))
                 .collect::<Vec<_>>()
                 .join(",")

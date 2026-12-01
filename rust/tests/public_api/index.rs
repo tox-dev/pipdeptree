@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use _pipdeptree::Execution;
 use pyo3::ffi::c_str;
@@ -9,7 +10,8 @@ use serde_json::{Value, json};
 use tempfile::{TempDir, tempdir};
 
 use super::common::{
-    execute, execute_with_python, execute_with_runner, install_resolver, stdout, with_python,
+    branching_chain, crossed_containment, execute, execute_with_python, execute_with_runner,
+    install_resolver, stdout, with_python,
 };
 
 #[test]
@@ -249,6 +251,48 @@ fn reports_resolver_logs_before_a_resolver_error(#[case] warn: &str, #[case] exp
             output.stderr.as_str()
         ),
         (1, true, expected)
+    );
+}
+
+#[rstest]
+#[case::containment_comparisons(crossed_containment(18))]
+#[case::branching_chain(branching_chain())]
+fn passes_requirement_markers_on_in_time_proportional_to_their_length(#[case] marker: String) {
+    let directory = tempdir().unwrap();
+    let capture = directory.path().join("capture.txt");
+
+    let (output, elapsed) = with_python(|python| {
+        install_resolver(python, &capture).unwrap();
+        let start = Instant::now();
+        let output = execute_with_python(python, &["from-index", &format!("parent>=1;{marker}")]);
+        (output, start.elapsed())
+    });
+    let pyproject = fs::read_to_string(capture).unwrap();
+
+    assert_eq!(
+        (
+            (
+                output.code,
+                pyproject.contains(&format!("dependencies = [\"parent>=1 ; {marker}\"]\n"))
+            ),
+            elapsed < Duration::from_secs(1),
+        ),
+        ((0, true), true),
+        "took {elapsed:?}"
+    );
+}
+
+#[test]
+fn rejects_an_inline_requirement_with_an_invalid_marker() {
+    let output = resolved_output(&["from-index", "parent; python_version >> '3'"]);
+
+    assert_eq!(
+        (
+            output.code,
+            output.stdout.is_empty(),
+            output.stderr.as_str()
+        ),
+        (1, true, "invalid marker: python_version >> '3'\n")
     );
 }
 
@@ -1400,6 +1444,7 @@ fn rejects_requirements_includes_nested_past_the_limit() {
 
 #[rstest]
 #[case::included("-r netrc\n", "netrc", 2)]
+#[case::marker("parent; python_version >> '3'\n", "requirements.txt", 1)]
 #[case::continued("parent>=1\nnot a valid \\\n  requirement\n", "requirements.txt", 2)]
 #[case::trailing("not a valid requirement !!! \\", "requirements.txt", 1)]
 fn locates_an_invalid_requirement_without_quoting_it(
@@ -1435,6 +1480,51 @@ fn locates_an_invalid_requirement_without_quoting_it(
                     .join(invalid_file)
                     .display()
             )
+        )
+    );
+}
+
+#[rstest]
+#[case::length("z", 4085, "")]
+#[case::whitespace_run(" ", 33, "y")]
+fn rejects_an_oversized_requirement_before_parsing(
+    #[case] filler: &str,
+    #[case] count: usize,
+    #[case] tail: &str,
+) {
+    let requirement = format!("demo @ file:{}{tail}", filler.repeat(count));
+    let directory = tempdir().unwrap();
+    let requirements = directory.path().join("requirements.txt");
+    fs::write(&requirements, format!("{requirement}\n")).unwrap();
+    let problem = "requirement is longer than 4096 bytes before its marker or has more than 32 \
+                   whitespace characters in a row after its '@'";
+
+    let from_file = resolved_output(&[
+        "from-index",
+        "--requirements",
+        requirements.to_str().unwrap(),
+    ]);
+    let inline = resolved_output(&["from-index", requirement.as_str()]);
+
+    assert_eq!(
+        (
+            (
+                from_file.code,
+                from_file.stdout.is_empty(),
+                from_file.stderr
+            ),
+            (inline.code, inline.stdout.is_empty(), inline.stderr),
+        ),
+        (
+            (
+                1,
+                true,
+                format!(
+                    "{}:1: {problem}\n",
+                    requirements.canonicalize().unwrap().display()
+                )
+            ),
+            (1, true, format!("{problem}\n")),
         )
     );
 }
@@ -1543,7 +1633,7 @@ fn expected_requirement_sources(sources: &RequirementSources) -> String {
             "name = \"pipdeptree-from-index\"\n",
             "version = \"0\"\n",
             "dependencies = [\"pyproject-dependency\", \"nested>=1\", ",
-            "\"parent>=1 ; python_full_version >= '3.10'\", ",
+            "\"parent>=1 ; python_version >= '3.10'\", ",
             "\"local-package\", \"absolute-package\", \"file-package\", ",
             "\"vcs-package\"]\n",
             "\n",

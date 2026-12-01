@@ -3,10 +3,11 @@ use std::fs;
 use std::path::Path;
 use std::str::FromStr;
 
-use pep508_rs::{MarkerEnvironment, MarkerTree, PackageName};
+use pep508_rs::{MarkerEnvironment, PackageName};
 use serde::Deserialize;
 
 use crate::Error;
+use crate::marker::Marker;
 use crate::metadata::{
     Discovered, MAX_MARKER_EXTRAS, MAX_MARKER_LENGTH, Package, canonicalize_name, oversized_marker,
     printable,
@@ -147,6 +148,6 @@ fn parse_error(content: &str, error: &toml::de::Error) -> Error {
 fn applies(marker: Option<&str>, environment: &MarkerEnvironment) -> bool {
     // An unparsable marker cannot be shown to exclude the package, so the entry stays.
     marker.is_none_or(|marker| {
-        MarkerTree::from_str(marker).map_or(true, |tree| tree.evaluate(environment, &[]))
+        Marker::parse(marker, Some(environment)).is_none_or(|marker| marker.applies)
     })
 }

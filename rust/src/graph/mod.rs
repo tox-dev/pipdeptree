@@ -6,13 +6,14 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use rayon::prelude::*;
 use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
 
-use pep508_rs::marker::{MarkerTreeKind, MarkerValueExtra};
 use pep508_rs::pep440_rs::Version;
-use pep508_rs::{ExtraName, MarkerEnvironment, MarkerTree, Requirement, VersionOrUrl};
+use pep508_rs::{MarkerEnvironment, Requirement, VersionOrUrl};
 use url::Url;
 
+use crate::marker::{Marker, split_requirement};
 use crate::metadata::{
     Package, ResolvedDeclaration, ResolvedEdge, canonicalize_name, oversized_marker,
+    oversized_requirement,
 };
 use crate::options::ExtrasMode;
 
@@ -27,6 +28,9 @@ pub struct Dependency {
     // substitute ${NAME} with this process's environment, so plain Url keeps direct references as
     // written. A requirement fills one slot per extra that activates it, and those slots share it.
     pub requirement: Arc<Requirement<Url>>,
+    // The marker as written. `requirement` is parsed without it, so this tells apart two entries
+    // for the same requirement under different markers.
+    condition: Arc<str>,
     pub target: Option<usize>,
     pub activated_by: Option<String>,
     pub declaration: Option<ResolvedDeclaration>,
@@ -39,6 +43,7 @@ impl Clone for Dependency {
     fn clone(&self) -> Self {
         Self {
             requirement: self.requirement.clone(),
+            condition: self.condition.clone(),
             target: self.target,
             activated_by: self.activated_by.clone(),
             declaration: self.declaration.clone(),
@@ -102,6 +107,10 @@ pub enum FilterError {
 impl Dependency {
     pub fn key(&self) -> &str {
         self.requirement.name.as_ref()
+    }
+
+    fn same_entry(&self, other: &Self) -> bool {
+        self.requirement == other.requirement && self.condition == other.condition
     }
 
     pub fn version_spec(&self) -> Option<String> {
@@ -225,6 +234,7 @@ impl Graph {
                         Requirement::<Url>::from_str(&edge.child)
                             .expect("nab dependency names are valid PEP 508 names"),
                     ),
+                    condition: Arc::from(""),
                     target: index.get(&edge.child).copied(),
                     activated_by: None,
                     declaration: edge.declaration,
@@ -240,12 +250,18 @@ impl Graph {
             std::mem::take(&mut package.requires)
         };
         for raw in requires {
-            let Some(requirement) = Some(&raw)
-                .filter(|raw| {
-                    raw.split_once(';')
-                        .is_none_or(|(_, marker)| !oversized_marker(marker))
-                })
-                .and_then(|raw| Requirement::<Url>::from_str(raw).ok())
+            // pep508_rs would fold the marker into a decision diagram that its length does not
+            // bound, so pep508_rs parses the requirement without it.
+            let (specifier, condition) = split_requirement(&raw);
+            let outcome = match condition {
+                None => Some(Marker::ALWAYS),
+                Some(condition) if oversized_marker(condition) => None,
+                Some(condition) => Marker::parse(condition, Some(marker)),
+            };
+            let Some((requirement, outcome)) = (!oversized_requirement(&raw))
+                .then_some(specifier)
+                .and_then(|specifier| Requirement::<Url>::from_str(specifier).ok())
+                .zip(outcome)
             else {
                 warnings.push(format!(
                     "Invalid requirement found in {}: {raw}",
@@ -256,37 +272,33 @@ impl Graph {
             let dependency = Dependency {
                 target: index.get(requirement.name.as_ref()).copied(),
                 requirement: Arc::new(requirement),
+                condition: Arc::from(condition.map_or("", str::trim)),
                 activated_by: None,
                 declaration: None,
                 version_spec: OnceLock::new(),
                 children: OnceLock::new(),
                 conflicting: OnceLock::new(),
             };
-            if dependency.requirement.evaluate_markers(marker, &[]) {
+            if outcome.applies {
                 mandatory.push(dependency);
                 continue;
             }
             // The requirement's own marker names the extras that can activate it; an extra
             // referenced only here still counts, since Provides-Extra is descriptive metadata.
-            for extra_name in marker_extras(&dependency.requirement.marker) {
-                if dependency
-                    .requirement
-                    .evaluate_markers(marker, std::slice::from_ref(&extra_name))
-                {
-                    let mut dependency = dependency.clone();
-                    let extra = extra_name.to_string();
-                    dependency.activated_by = Some(extra.clone());
-                    optional.entry(extra).or_default().push(dependency);
-                }
+            for extra_name in outcome.flipped_by {
+                let mut dependency = dependency.clone();
+                let extra = extra_name.to_string();
+                dependency.activated_by = Some(extra.clone());
+                optional.entry(extra).or_default().push(dependency);
             }
         }
         mandatory.sort_by(|left, right| left.key().cmp(right.key()));
         if !resolved {
-            mandatory.dedup_by(|left, right| left.requirement == right.requirement);
+            mandatory.dedup_by(|left, right| left.same_entry(right));
         }
         for dependencies in optional.values_mut() {
             dependencies.sort_by(|left, right| left.key().cmp(right.key()));
-            dependencies.dedup_by(|left, right| left.requirement == right.requirement);
+            dependencies.dedup_by(|left, right| left.same_entry(right));
         }
         let mandatory_end = mandatory.len();
         let mut dependencies = mandatory;
@@ -815,33 +827,4 @@ impl<'a> Iterator for Children<'a> {
     fn size_hint(&self) -> (usize, Option<usize>) {
         (0, Some(self.indices.len() - self.position))
     }
-}
-
-// Converting the marker to DNF is exponential in its clauses, so this visits each node of its
-// decision diagram once instead.
-fn marker_extras(marker: &MarkerTree) -> BTreeSet<ExtraName> {
-    let mut extras = BTreeSet::new();
-    let mut seen = HashSet::default();
-    let mut pending = vec![marker.clone()];
-    while let Some(node) = pending.pop() {
-        if !seen.insert(node.clone()) {
-            continue;
-        }
-        match node.kind() {
-            MarkerTreeKind::True | MarkerTreeKind::False => {}
-            MarkerTreeKind::Version(tree) => pending.extend(tree.edges().map(|(_, child)| child)),
-            MarkerTreeKind::String(tree) => pending.extend(tree.children().map(|(_, child)| child)),
-            MarkerTreeKind::In(tree) => pending.extend(tree.children().map(|(_, child)| child)),
-            MarkerTreeKind::Contains(tree) => {
-                pending.extend(tree.children().map(|(_, child)| child));
-            }
-            MarkerTreeKind::Extra(tree) => {
-                if let MarkerValueExtra::Extra(name) = tree.name() {
-                    extras.insert(name.clone());
-                }
-                pending.extend(tree.children().map(|(_, child)| child));
-            }
-        }
-    }
-    extras
 }

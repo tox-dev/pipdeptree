@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use rstest::rstest;
 use tempfile::tempdir;
 
-use super::common::{execute, extra_clauses, stdout};
+use super::common::{branching_chain, crossed_containment, execute, extra_clauses, stdout};
 
 #[rstest]
 #[case::long("from-lock")]
@@ -106,6 +106,29 @@ const OVERSIZED_MARKER: (&str, &str) = (
     "",
     "package 'root' has a marker longer than 1024 bytes or with more than 16 extra comparisons\n",
 );
+
+#[rstest]
+#[case::containment_comparisons(crossed_containment(18))]
+#[case::branching_chain(branching_chain())]
+fn evaluates_package_markers_in_time_proportional_to_their_length(#[case] marker: String) {
+    let content = format!(
+        "[[packages]]\nname = \"root\"\nversion = \"1\"\nmarker = \"{marker}\"\n\
+         [[packages]]\nname = \"kept\"\nversion = \"2\"\n"
+    );
+
+    let start = Instant::now();
+    let output = execute_lock(&content, &[]);
+    let elapsed = start.elapsed();
+
+    assert_eq!(
+        (
+            (stdout(&output), output.stderr.as_str()),
+            elapsed < Duration::from_secs(1)
+        ),
+        (("kept==2\n", ""), true),
+        "took {elapsed:?}"
+    );
+}
 
 fn execute_lock(content: &str, options: &[&str]) -> _pipdeptree::Execution {
     let directory = tempdir().unwrap();
