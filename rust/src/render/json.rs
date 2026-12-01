@@ -361,8 +361,9 @@ pub(super) fn computed_json(
                     unique
                         .as_ref()
                         .expect("unique fields initialize dependencies")
-                        .iter()
-                        .map(|dependency| graph.nodes[*dependency].package.key.as_str())
+                        .sorted()
+                        .into_iter()
+                        .map(|dependency| graph.nodes[dependency].package.key.as_str())
                         .collect::<Vec<_>>()
                 ),
             ),
@@ -372,9 +373,7 @@ pub(super) fn computed_json(
                     unique
                         .as_ref()
                         .expect("unique fields initialize dependencies")
-                        .iter()
-                        .map(|dependency| graph.nodes[*dependency].package.size())
-                        .sum()
+                        .size()
                 )),
             ),
         })

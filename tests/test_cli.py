@@ -570,6 +570,71 @@ def test_cli_index_requirements_error_names_plain_path(
     assert (code, capsys.readouterr().err) == (1, expected.format(path=requirements.resolve()))
 
 
+@pytest.mark.parametrize(
+    ("source", "content", "expected"),
+    [
+        pytest.param(
+            ["https://example.com/demo.whl"],
+            "",
+            "URL requirements are not supported by the index resolver: https://example.com/demo.whl\n",
+            id="argument",
+        ),
+        pytest.param(
+            ["--requirements", "requirements.txt"],
+            "https://user:secret@example.com/demo.whl\n",
+            "URL requirements are not supported by the index resolver: https://example.com/demo.whl\n",
+            id="line",
+        ),
+        pytest.param(
+            ["--requirements", "requirements.txt"],
+            "-e hg+https://example.com/demo\n",
+            "URL requirements are not supported by the index resolver: hg+https://example.com/demo\n",
+            id="editable",
+        ),
+        pytest.param(
+            ["--requirements", "requirements.txt"],
+            "demo\n-r https://example.com/base.txt\n",
+            "{path}:2: a requirements include must be a local path, not a URL\n",
+            id="include",
+        ),
+        pytest.param(
+            ["--requirements", "requirements.txt"],
+            "-c https://example.com/constraints.txt\n",
+            "{path}:1: a requirements include must be a local path, not a URL\n",
+            id="constraint-include",
+        ),
+        pytest.param(
+            ["--requirements", "https://example.com/requirements.txt"],
+            "",
+            "source file must be a local path, not a URL: https://example.com/requirements.txt\n",
+            id="requirements-file",
+        ),
+        pytest.param(
+            ["--pyproject", "https://example.com/pyproject.toml"],
+            "",
+            "source file must be a local path, not a URL: https://example.com/pyproject.toml\n",
+            id="pyproject-file",
+        ),
+    ],
+)
+def test_cli_index_rejects_url_where_path_is_expected(
+    entry_point: Callable[[Sequence[str] | None], int | None],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    source: list[str],
+    content: str,
+    expected: str,
+) -> None:
+    requirements: Final[Path] = tmp_path / "requirements.txt"
+    requirements.write_text(content)
+    monkeypatch.chdir(tmp_path)
+
+    code: Final[int | None] = entry_point(["from-index", *source])
+
+    assert (code, capsys.readouterr().err) == (1, expected.format(path=requirements.resolve()))
+
+
 def test_module_entrypoint(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     monkeypatch.setattr(sys, "argv", ["pipdeptree", "--version"])
 

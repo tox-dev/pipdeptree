@@ -103,6 +103,79 @@ fn ignores_linked_legacy_subversion_metadata(#[case] target: &str, #[case] link:
 }
 
 #[rstest]
+#[case::journal("project/.svn/wc.db-journal")]
+#[case::write_ahead_log("project/.svn/wc.db-wal")]
+#[case::outer_working_copy(".svn/wc.db-journal")]
+fn skips_subversion_with_a_pending_transaction(#[case] pending: &str) {
+    let repository = tempfile::tempdir().unwrap();
+    let project = repository.path().join("project");
+    fs::create_dir_all(project.join(".svn")).unwrap();
+    let pending = repository.path().join(pending);
+    fs::create_dir_all(pending.parent().unwrap()).unwrap();
+    fs::write(pending, "pending").unwrap();
+    let site = editable_site(&project);
+    let mut processes = MockProcesses::new();
+    expect_no_git(&mut processes, &project);
+
+    assert_eq!(
+        freeze(&site, &processes),
+        format!(
+            "# Editable svn install with no remote (demo==1)\n-e {}/\n",
+            project.display()
+        )
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn skips_subversion_with_a_linked_database() {
+    let outside = tempfile::tempdir().unwrap();
+    fs::write(outside.path().join("wc.db"), "").unwrap();
+    let repository = tempfile::tempdir().unwrap();
+    fs::create_dir(repository.path().join(".svn")).unwrap();
+    std::os::unix::fs::symlink(
+        outside.path().join("wc.db"),
+        repository.path().join(".svn/wc.db"),
+    )
+    .unwrap();
+    let site = editable_site(repository.path());
+    let mut processes = MockProcesses::new();
+    expect_no_git(&mut processes, repository.path());
+
+    assert_eq!(
+        freeze(&site, &processes),
+        format!(
+            "# Editable svn install with no remote (demo==1)\n-e {}/\n",
+            repository.path().display()
+        )
+    );
+}
+
+#[test]
+fn runs_subversion_beside_an_empty_journal() {
+    let repository = tempfile::tempdir().unwrap();
+    fs::create_dir(repository.path().join(".svn")).unwrap();
+    fs::write(repository.path().join(".svn/wc.db"), "").unwrap();
+    fs::write(repository.path().join(".svn/wc.db-journal"), "").unwrap();
+    let site = editable_site(repository.path());
+    let mut processes = MockProcesses::new();
+    expect_no_git(&mut processes, repository.path());
+    expect_process(
+        &mut processes,
+        "svn",
+        &["info", "--xml"],
+        Ok(process_output(
+            "<info><entry revision=\"7\"><url>https://example.com/repo</url></entry></info>",
+        )),
+    );
+
+    assert_eq!(
+        freeze(&site, &processes),
+        "-e svn+https://example.com/repo@7#egg=demo\n"
+    );
+}
+
+#[rstest]
 #[case::missing(Err(ProcessError::NotFound), None, false)]
 #[case::malformed(Ok(process_output("<info>")), None, true)]
 #[case::legacy_xml(

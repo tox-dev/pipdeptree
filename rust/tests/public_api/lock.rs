@@ -225,6 +225,27 @@ fn freezes_lock_values_on_one_line(
     );
 }
 
+#[rstest]
+#[case::zip("1.0.zip", "demo===1.0-zip\n")]
+#[case::wheel("1.0.WHL", "demo===1.0-WHL\n")]
+#[case::tar("1.0.tar", "demo===1.0-tar\n")]
+#[case::compressed_tar("1.0.tar.gz", "demo===1.0.tar-gz\n")]
+#[case::local_version("1.0+x.zip", "demo==1.0+x-zip\n")]
+#[case::trailing_dots("1.0.zip..", "demo===1.0-zip..\n")]
+#[case::other_suffix("1.0.zipper", "demo===1.0.zipper\n")]
+#[case::suffix_without_separator("1.0+zip", "demo==1.0+zip\n")]
+fn freezes_no_pin_that_ends_in_an_archive_suffix(#[case] version: &str, #[case] expected: &str) {
+    let output = execute_lock(
+        &format!("[[packages]]\nname = \"demo\"\nversion = \"{version}\"\n"),
+        &["--freeze"],
+    );
+
+    assert_eq!(
+        (output.code, stdout(&output), output.stderr.as_str()),
+        (0, expected, "")
+    );
+}
+
 #[test]
 fn selects_lock_entries_by_marker() {
     let directory = tempdir().unwrap();

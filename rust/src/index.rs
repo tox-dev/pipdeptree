@@ -4,7 +4,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
-use pep508_rs::{Pep508Error, Requirement, VerbatimUrl, VersionOrUrl, expand_env_vars};
+use pep508_rs::{
+    PackageName, Pep508Error, Requirement, VerbatimUrl, VersionOrUrl, expand_env_vars,
+};
 use percent_encoding::percent_decode_str;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{PyAnyMethods, PyModule};
@@ -18,7 +20,8 @@ use url::Url;
 
 use crate::Error;
 use crate::metadata::{
-    Discovered, DiscoveryWarning, Package, ResolvedDeclaration, ResolvedEdge, printable_lines,
+    Discovered, DiscoveryWarning, Package, ResolvedDeclaration, ResolvedEdge, printable,
+    printable_lines,
 };
 
 const RESOLVER_IMPORT_ERROR: &str =
@@ -397,10 +400,10 @@ fn parse_requirements_line(
     let base = location.directory();
     // pip treats -r inside a constraints file as another constraints file.
     if let Some(value) = option_value(line, "-r", "--requirement") {
-        return parse_requirements_file(&base.join(value), constraint, inputs, stack);
+        return parse_requirements_file(&include_path(value, location)?, constraint, inputs, stack);
     }
     if let Some(value) = option_value(line, "-c", "--constraint") {
-        return parse_requirements_file(&base.join(value), true, inputs, stack);
+        return parse_requirements_file(&include_path(value, location)?, true, inputs, stack);
     }
     if let Some(value) = option_value(line, "-e", "--editable") {
         if constraint {
@@ -434,6 +437,19 @@ fn parse_requirements_line(
     }
     let requirement = line.split(" --hash=").next().unwrap_or(line).trim();
     parse_requirement(requirement, Some(location), constraint, inputs)
+}
+
+// pip downloads an include given as a URL. Such a URL can carry a token, so the error names the
+// line instead of repeating it.
+fn include_path(value: &str, location: Location<'_>) -> Result<PathBuf, Error> {
+    if has_url_scheme(value) {
+        return Err(Error::message(format!(
+            "{}:{}: a requirements include must be a local path, not a URL",
+            location.file.display(),
+            location.line
+        )));
+    }
+    Ok(location.directory().join(value))
 }
 
 fn parse_requirement(
@@ -539,6 +555,11 @@ fn add_local_source(
 ) -> Result<(), Error> {
     let path = if raw.starts_with("file:") {
         file_url_path(raw)?
+    } else if has_url_scheme(raw) {
+        return Err(Error::message(format!(
+            "URL requirements are not supported by the index resolver: {}",
+            without_credentials(raw.to_string())
+        )));
     } else {
         let path = PathBuf::from(raw);
         if path.is_absolute() {
@@ -801,6 +822,14 @@ fn adapt_result(result: &pyo3::Bound<'_, pyo3::PyAny>) -> Result<Discovered, Err
         let by_child = requirements.get_item(&parent)?;
         let mut edges = Vec::new();
         for child in children {
+            // The graph parses each name as a requirement. The resolver accepts a name that ends
+            // in an underscore, which PEP 508 does not, and `PackageName` accepts an empty one.
+            if child.is_empty() || PackageName::from_str(&child).is_err() {
+                return Err(Error::message(format!(
+                    "package '{}' has a dependency whose name is not a project name",
+                    printable(&parent)
+                )));
+            }
             let records = by_child.get_item(&child)?;
             let mut found = false;
             for record in records.try_iter()? {
@@ -846,6 +875,12 @@ fn adapt_result(result: &pyo3::Bound<'_, pyo3::PyAny>) -> Result<Discovered, Err
 }
 
 fn require_file(path: &Path) -> Result<&Path, Error> {
+    if let Some(url) = path.to_str().filter(|text| has_url_scheme(text)) {
+        return Err(Error::message(format!(
+            "source file must be a local path, not a URL: {}",
+            without_credentials(url.to_string())
+        )));
+    }
     if path.is_file() {
         Ok(path)
     } else {
@@ -886,11 +921,25 @@ fn strip_comment(line: &str) -> &str {
 
 fn looks_like_source(requirement: &str) -> bool {
     // A local source is spelled ./, ../, .\, ..\, an absolute path, a file: URL or a VCS URL,
-    // matching what pip accepts; no filesystem probe is needed to recognize one.
+    // matching what pip accepts; no filesystem probe is needed to recognize one. Any other URL
+    // counts too, so it fails as an unsupported source instead of an invalid requirement.
     let requirement = requirement.trim();
-    requirement.contains("://")
+    has_url_scheme(requirement)
         || Path::new(requirement).is_absolute()
         || ["./", "../", ".\\", "..\\", "/", "file:", "git+"]
             .iter()
             .any(|prefix| requirement.starts_with(prefix))
+}
+
+// A URL is not a path: joined to a directory it names a file spelled like the URL, which the
+// author of that directory controls, so every caller that expects a path refuses it. A single
+// letter before :// is a Windows drive (C://pkg), not a scheme.
+fn has_url_scheme(value: &str) -> bool {
+    value.split_once("://").is_some_and(|(scheme, _)| {
+        scheme.len() > 1
+            && scheme.starts_with(|character: char| character.is_ascii_alphabetic())
+            && scheme
+                .chars()
+                .all(|character| character.is_ascii_alphanumeric() || "+-.".contains(character))
+    })
 }

@@ -134,9 +134,13 @@ pub(super) fn pipe(
     // Layout time depends on the shape of the graph more than its size; dot can spend tens of
     // minutes on a lock file of about 10 KB, so a graph under inspection must not hang pipdeptree.
     const DOT_TIMEOUT: Duration = Duration::from_secs(300);
+    // vrml makes dot write a nodeN.png per node into its working directory, following links of that
+    // name, and the user's directory may be someone else's checkout.
+    let directory = tempfile::tempdir()?;
     let output = processes
         .run(
             &ProcessRequest::new("dot", [format!("-T{format}")])
+                .in_directory(directory.path())
                 .with_stdin(dot.as_bytes())
                 .with_timeout(DOT_TIMEOUT),
         )

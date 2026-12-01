@@ -88,6 +88,12 @@ location that holds one of those, or a backslash as every Windows path does, as 
 back to the path, and any other location as a plain path. pip drops each backslash from an option line (`pypa/pip#10121
 <https://github.com/pypa/pip/issues/10121>`_), so it would read ``-e C:\proj`` as ``-e C:proj``.
 
+pip reads a line that ends in an archive suffix such as ``.zip``, ``.whl`` or ``.tar.gz`` as the path of a local file
+instead of a requirement. When a version ends in one, trailing dots aside, freeze writes ``-`` for the ``.`` that starts
+the suffix, as in ``demo==1.0+x-zip`` for the version ``1.0+x.zip``: pip reads both separators alike in a valid version,
+so the line pins the same release. An invalid version such as ``1.0.zip`` becomes ``demo===1.0-zip``, which matches no
+release.
+
 json
 ----
 
@@ -318,6 +324,11 @@ with the default application.
 
 pipdeptree stops ``dot`` and exits with an error when the layout takes longer than 300 seconds. For a graph that needs
 more time, write ``-o graphviz-dot`` to a file and run ``dot`` on it yourself.
+
+pipdeptree's output is what ``dot`` writes to its standard output. ``dot`` runs in an empty temporary directory, so a
+file that a format writes beside its output, such as the ``node<N>.png`` textures of ``vrml``, never lands in your
+working directory and is not kept. To get those files as well, write ``-o graphviz-dot`` to a file and run ``dot`` on
+it yourself.
 
 summary
 -------
