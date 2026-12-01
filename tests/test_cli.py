@@ -6,6 +6,7 @@ import os
 import re
 import runpy
 import shutil
+import stat
 import subprocess  # ruff:ignore[suspicious-subprocess-import]  # pip only runs as a child process.
 import sys
 import tarfile
@@ -19,6 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 import pytest
+from nab.config import model as nab_model
 
 from pipdeptree import __version__
 
@@ -397,6 +399,32 @@ def test_cli_index_workspace_above_project(
     code: Final[int | None] = entry_point(["from-index", *source, "--index-url", index.as_uri()])
 
     assert (code, capsys.readouterr().out) == (0, expected)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows directories have no Unix mode")
+def test_cli_index_generated_project_directory_is_private(  # pragma: win32 no cover
+    entry_point: Callable[[Sequence[str] | None], int | None],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    requirements = tmp_path / "requirements.txt"
+    requirements.write_text("")
+    modes: list[int] = []
+    read = nab_model.read_pyproject_config
+
+    def record(path: Path, *, discover_workspace: bool) -> nab_model.NabProjectConfig:
+        modes.append(stat.S_IMODE(path.parent.stat().st_mode))
+        return read(path, discover_workspace=discover_workspace)
+
+    monkeypatch.setattr(nab_model, "read_pyproject_config", record)
+    monkeypatch.setenv("NAB_CACHE_DIR", str(tmp_path / "cache"))
+    original_umask = os.umask(0o022)
+    try:
+        code = entry_point(["from-index", "--requirements", str(requirements)])
+    finally:
+        os.umask(original_umask)
+
+    assert (code, modes) == (0, [0o700])
 
 
 def test_cli_index_local_source_leaves_index_sdist_unbuilt(
