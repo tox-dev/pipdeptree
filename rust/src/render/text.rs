@@ -142,7 +142,7 @@ impl<'a> TreeRenderer<'a> {
                 dependency,
                 dependency
                     .target
-                    .is_some_and(|target| unique.is_some_and(|unique| unique.contains(&target))),
+                    .is_some_and(|target| unique.is_some_and(|unique| unique.contains(target))),
             );
             self.lines.push(format!(
                 "{}{label}{}",
@@ -452,20 +452,15 @@ pub(super) fn node_suffix_parts(graph: &Graph, index: usize, options: &Options) 
             ComputedField::UniqueDepsNames if let Some(unique) = unique => parts.push(format!(
                 "unique: {}",
                 unique
-                    .iter()
-                    .map(|dependency| graph.nodes[*dependency].package.key.as_str())
+                    .sorted()
+                    .into_iter()
+                    .map(|dependency| graph.nodes[dependency].package.key.as_str())
                     .collect::<Vec<_>>()
                     .join(" | ")
             )),
-            ComputedField::UniqueDepsSize if let Some(unique) = unique => parts.push(format!(
-                "unique size: {}",
-                format_size(
-                    unique
-                        .iter()
-                        .map(|dependency| graph.nodes[*dependency].package.size())
-                        .sum()
-                )
-            )),
+            ComputedField::UniqueDepsSize if let Some(unique) = unique => {
+                parts.push(format!("unique size: {}", format_size(unique.size())));
+            }
             ComputedField::UniqueDepsCount
             | ComputedField::UniqueDepsNames
             | ComputedField::UniqueDepsSize => {}
