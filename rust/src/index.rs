@@ -13,7 +13,7 @@ use pyo3::types::{
 };
 use pyo3::{PyResult, Python};
 use serde::{Deserialize, Serialize};
-use tempfile::tempdir;
+use tempfile::TempDir;
 use url::Url;
 
 use crate::Error;
@@ -242,15 +242,30 @@ fn resolve_requirements(
                 parse_requirement(requirement, None, false, &mut inputs)?;
             }
             warnings.append(&mut inputs.warnings);
-            let directory = tempdir()?;
+            let directory = private_tempdir()?;
             let path = directory.path().join("pyproject.toml");
             fs::write(&path, render_pyproject(&inputs))?;
-            // The generated project belongs to no workspace. Its ancestors are the temporary
-            // directory, where any local user may declare one whose members would replace the
-            // index's packages.
+            // The generated project belongs to no workspace. A workspace declared beside it
+            // could replace packages from the index, so disable workspace discovery.
             resolve_pyproject(py, &path, None, false)?
         };
     adapt_result(&result)
+}
+
+// The generated project includes requirements and index URLs from private files and variables.
+// Keep it inaccessible to other accounts even when the caller has a permissive umask.
+#[cfg(unix)]
+fn private_tempdir() -> std::io::Result<TempDir> {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    tempfile::Builder::new()
+        .permissions(fs::Permissions::from_mode(0o700))
+        .tempdir()
+}
+
+#[cfg(not(unix))]
+fn private_tempdir() -> std::io::Result<TempDir> {
+    tempfile::tempdir()
 }
 
 fn resolve_indexes(index_url: Option<&str>, extra_index_urls: &[String]) -> Option<Vec<Index>> {
