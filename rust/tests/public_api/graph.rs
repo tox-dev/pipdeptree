@@ -33,6 +33,7 @@ fn names_the_distribution_with_an_invalid_requirement() {
 #[case::extras_over_limit("child[a", ",a", 2045, "]", false)]
 #[case::run_at_limit("child @ x:", " ", 32, "y", true)]
 #[case::run_over_limit("child @ x:", " ", 33, "y", false)]
+#[case::length_over_limit_after_a_semicolon_in_a_url("child @ x:;", "z", 4086, "", false)]
 #[case::run_of_tabs_in_a_url_with_a_semicolon("child @ x:;a", "\t", 33, "y", false)]
 #[case::run_outside_a_url("child", " ", 33, ">=1", true)]
 fn caps_requirement_text_before_parsing(

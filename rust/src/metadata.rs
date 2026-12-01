@@ -13,6 +13,7 @@ use std::sync::OnceLock;
 use pep508_rs::pep440_rs::Version;
 
 use crate::Error;
+use crate::marker::split_requirement;
 use crate::process::ProcessRunner;
 
 mod direct_url;
@@ -741,7 +742,7 @@ pub const MAX_REQUIREMENT_LENGTH: usize = 4096;
 pub const MAX_WHITESPACE_RUN: usize = 32;
 
 pub fn oversized_requirement(raw: &str) -> bool {
-    let text = raw.split_once(';').map_or(raw, |(text, _)| text);
+    let (text, _) = split_requirement(raw);
     // The URL follows the first `@`, and a `;` with no whitespace after it belongs to the URL, so
     // a run counts wherever it comes after the `@`.
     let url = raw.split_once('@').map_or("", |(_, url)| url);
