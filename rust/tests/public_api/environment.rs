@@ -59,6 +59,85 @@ fn queries_selected_interpreters(#[case] bare_name: bool) {
 
 #[cfg(unix)]
 #[test]
+fn queries_interpreters_from_root_directory() {
+    let site = PackageSite::new();
+    site.write("demo-1.dist-info", "Name: demo\nVersion: 1\n");
+    let interpreter = site.path().join("python");
+    let info = interpreter_info(
+        &[site.path()],
+        &interpreter,
+        site.path(),
+        site.path(),
+        site.path(),
+    );
+    let mut processes = MockProcesses::new();
+    // Any other directory has ancestors, and those of a temporary directory are shared.
+    processes
+        .expect_run()
+        .withf(|request| request.current_dir.as_deref() == Some(Path::new("/")))
+        .times(1)
+        .return_once(move |_| Ok(process_output(info)));
+
+    with_python(|python| {
+        let output = execute_with_runner(
+            &processes,
+            python,
+            &["--python", interpreter.to_str().unwrap(), "--freeze"],
+            false,
+        );
+
+        assert_eq!(
+            (output.code, stdout(&output).contains("demo==1")),
+            (0, true)
+        );
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn queries_interpreters_without_relative_search_paths() {
+    use std::ffi::OsString;
+
+    let site = PackageSite::new();
+    site.write("demo-1.dist-info", "Name: demo\nVersion: 1\n");
+    let interpreter = site.path().join("python");
+    let info = interpreter_info(
+        &[site.path()],
+        &interpreter,
+        site.path(),
+        site.path(),
+        site.path(),
+    );
+    let mut processes = MockProcesses::new();
+    // A relative or empty entry would resolve against the root directory the child starts in.
+    processes
+        .expect_run()
+        .withf(|request| {
+            request.added_environment
+                == [(OsString::from("PYTHONPATH"), OsString::from("/absolute"))]
+        })
+        .times(1)
+        .return_once(move |_| Ok(process_output(info)));
+
+    with_python(|python| {
+        temp_env::with_var("PYTHONPATH", Some("relative::/absolute"), || {
+            let output = execute_with_runner(
+                &processes,
+                python,
+                &["--python", interpreter.to_str().unwrap(), "--freeze"],
+                false,
+            );
+
+            assert_eq!(
+                (output.code, stdout(&output).contains("demo==1")),
+                (0, true)
+            );
+        });
+    });
+}
+
+#[cfg(unix)]
+#[test]
 fn queries_interpreters_reached_through_symlinks() {
     let site = PackageSite::new();
     site.write("demo-1.dist-info", "Name: demo\nVersion: 1\n");
