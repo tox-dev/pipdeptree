@@ -269,6 +269,26 @@ fn rejects_pins_longer_than_the_identity_limit(#[case] requirement: &str, #[case
 }
 
 #[rstest]
+#[case::trailing_underscore("underscore")]
+#[case::empty("unnamed")]
+fn rejects_dependency_names_that_are_not_project_names(#[case] requirement: &str) {
+    let output = resolved_output(&["from-index", requirement]);
+
+    assert_eq!(
+        (
+            output.code,
+            output.stdout.is_empty(),
+            output.stderr.as_str()
+        ),
+        (
+            1,
+            true,
+            "package 'parent' has a dependency whose name is not a project name\n"
+        )
+    );
+}
+
+#[rstest]
 #[case::root(&[])]
 #[case::filtered(&["--packages", "parent[feature]"])]
 fn renders_parent_and_child_extras(#[case] flags: &[&str]) {

@@ -318,6 +318,10 @@ path or an ``-e`` line.
 The resolver can pin a package whose name or version is longer than 255 bytes. pipdeptree stops with an error such as
 ``package 'version' is longer than 255 bytes`` instead of rendering it.
 
+The resolver also accepts a dependency on a name that ends in an underscore, such as ``helper_``, which is not a project
+name. pipdeptree stops with ``package 'app' has a dependency whose name is not a project name``, where ``app`` is the
+package that declares it.
+
 The installed-environment display options inspect on-disk files, so ``from-index`` does not accept them:
 
 .. code-block:: console
