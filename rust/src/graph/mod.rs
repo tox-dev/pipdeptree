@@ -18,8 +18,10 @@ use crate::options::ExtrasMode;
 
 mod extras;
 mod filter;
+mod unique;
 
 pub use filter::FilterSpec;
+use unique::{UniqueDependencies, UniqueDependencyCache};
 
 #[derive(Debug)]
 pub struct Dependency {
@@ -88,7 +90,6 @@ pub enum ReverseRoot<'a> {
     },
 }
 
-type UniqueDependencyCache = (Vec<usize>, Vec<OnceLock<BTreeSet<usize>>>);
 type SelectedChildren = HashMap<(usize, BTreeSet<String>), Arc<[usize]>>;
 
 #[derive(Debug, thiserror::Error)]
@@ -477,31 +478,11 @@ impl Graph {
 
     // Uniqueness is judged against the full environment, not the filtered view: a package
     // still needed by a hidden dependent is not removable.
-    pub(crate) fn unique_dependencies(&self, index: usize) -> &BTreeSet<usize> {
-        let (full_counts, cache) = self.unique_dependencies.get_or_init(|| {
-            let mut counts = vec![0_usize; self.nodes.len()];
-            for parent in 0..self.nodes.len() {
-                for target in self.active_targets(parent) {
-                    counts[target] += 1;
-                }
-            }
-            (counts, Vec::from_fn(self.nodes.len(), |_| OnceLock::new()))
-        });
-        cache[index].get_or_init(|| {
-            let mut parent_counts = full_counts.clone();
-            let mut removed = BTreeSet::from([index]);
-            let mut stack = vec![index];
-            while let Some(parent) = stack.pop() {
-                for child in self.active_targets(parent) {
-                    parent_counts[child] = parent_counts[child].saturating_sub(1);
-                    if parent_counts[child] == 0 && removed.insert(child) {
-                        stack.push(child);
-                    }
-                }
-            }
-            removed.remove(&index);
-            removed
-        })
+    pub(crate) fn unique_dependencies(&self, index: usize) -> UniqueDependencies<'_> {
+        let cache = self
+            .unique_dependencies
+            .get_or_init(|| UniqueDependencyCache::new(self));
+        UniqueDependencies::new(self, cache, index)
     }
 
     fn active_targets(&self, index: usize) -> impl Iterator<Item = usize> + '_ {
