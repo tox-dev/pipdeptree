@@ -82,7 +82,7 @@ def test_detection_ignores_empty_environment_variable(
         pytest.param(["--python", "auto"], 1, id="auto"),
     ],
 )
-def test_detection_does_not_start_poetry(
+def test_detection_does_not_start_poetry(  # pragma: win32 no cover
     entry_point: Callable[[Sequence[str] | None], int | None],
     working_directory: Path,
     tmp_path: Path,
