@@ -73,6 +73,54 @@ fn keeps_shared_dependencies_of_excluded_packages() {
     );
 }
 
+#[rstest]
+#[case::forward(&["--exclude", "doomed"], &["core", "plugin"])]
+#[case::reverse(
+    &["--exclude", "lonely", "--reverse"],
+    &["core", "doomed", "plugin", "repeated"]
+)]
+fn counts_repeated_requirements_of_excluded_packages(
+    #[case] args: &[&str],
+    #[case] expected: &[&str],
+) {
+    let site = PackageSite::new();
+    site.write(
+        "doomed-1.dist-info",
+        "Name: doomed\nVersion: 1\nRequires-Dist: repeated\n",
+    );
+    site.write(
+        "repeated-1.dist-info",
+        concat!(
+            "Name: repeated\n",
+            "Version: 1\n",
+            "Requires-Dist: core\n",
+            "Requires-Dist: core<2\n",
+            "Requires-Dist: lonely\n",
+            "Requires-Dist: lonely<2\n",
+        ),
+    );
+    site.write(
+        "core-1.dist-info",
+        "Name: core\nVersion: 1\nRequires-Dist: plugin\n",
+    );
+    site.write(
+        "plugin-1.dist-info",
+        "Name: plugin\nVersion: 1\nRequires-Dist: core\n",
+    );
+    site.write("lonely-1.dist-info", "Name: lonely\nVersion: 1\n");
+
+    let output = execute_in(
+        &site,
+        &[args, &["--exclude-dependencies", "--json"]].concat(),
+    );
+    let expected = expected.iter().map(ToString::to_string).collect::<Vec<_>>();
+
+    assert_eq!(
+        (output.code, visible_names(&output), output.stderr.as_str()),
+        (0, expected, "")
+    );
+}
+
 #[test]
 fn keeps_separator_boundaries_in_patterns() {
     let site = PackageSite::new();
