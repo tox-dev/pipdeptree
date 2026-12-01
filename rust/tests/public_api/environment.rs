@@ -1,4 +1,3 @@
-use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
 
@@ -13,11 +12,18 @@ use super::common::{
     with_python,
 };
 
-#[test]
-fn queries_selected_interpreters() {
+#[rstest]
+#[case::absolute(false)]
+#[case::bare_name(true)]
+fn queries_selected_interpreters(#[case] bare_name: bool) {
     let site = PackageSite::new();
     site.write("demo-1.dist-info", "Name: demo\nVersion: 1\n");
     let interpreter = site.path().join("python");
+    let selection = if bare_name {
+        Path::new("python")
+    } else {
+        &interpreter
+    };
     let mut processes = MockProcesses::new();
     let info = interpreter_info(
         &[site.path()],
@@ -26,20 +32,16 @@ fn queries_selected_interpreters() {
         site.path(),
         site.path(),
     );
+    let program = selection.to_path_buf();
     processes
         .expect_run()
-        .withf(move |request| request.program == interpreter.as_os_str())
+        .withf(move |request| request.program == program.as_os_str())
         .return_once(move |_| Ok(process_output(info)));
 
     with_python(|python| {
         let output = Application::new(&processes).run(
             python,
-            &[
-                "--python",
-                site.path().join("python").to_str().unwrap(),
-                "--json",
-            ]
-            .map(ToString::to_string),
+            &["--python", selection.to_str().unwrap(), "--json"].map(ToString::to_string),
             false,
             true,
         );
@@ -195,11 +197,7 @@ fn reports_invalid_interpreter_output(
 
 #[test]
 fn reports_missing_automatic_environment() {
-    let mut processes = MockProcesses::new();
-    processes
-        .expect_run()
-        .withf(|request| request.program == OsStr::new("poetry"))
-        .return_once(|_| Err(ProcessError::NotFound));
+    let processes = MockProcesses::new();
 
     with_python(|python| {
         temp_env::with_vars(
@@ -222,11 +220,7 @@ fn reports_missing_automatic_environment() {
 #[test]
 fn ignores_environment_without_an_interpreter() {
     let directory = tempfile::tempdir().unwrap();
-    let mut processes = MockProcesses::new();
-    processes
-        .expect_run()
-        .withf(|request| request.program == OsStr::new("poetry"))
-        .return_once(|_| Err(ProcessError::NotFound));
+    let processes = MockProcesses::new();
 
     with_python(|python| {
         temp_env::with_vars(
@@ -263,11 +257,7 @@ fn ignores_empty_environment_variable(#[case] variable: &str) {
         .join(format!("python{}", std::env::consts::EXE_SUFFIX));
     fs::create_dir_all(planted.parent().unwrap()).unwrap();
     fs::write(&planted, "").unwrap();
-    let mut processes = MockProcesses::new();
-    processes
-        .expect_run()
-        .withf(|request| request.program == OsStr::new("poetry"))
-        .return_once(|_| Err(ProcessError::NotFound));
+    let processes = MockProcesses::new();
 
     with_python(|python| {
         temp_env::with_vars(
@@ -286,6 +276,36 @@ fn ignores_empty_environment_variable(#[case] variable: &str) {
                     (output.code, output.stderr.as_str()),
                     (1, "Unable to detect virtual environment.\n")
                 );
+            },
+        );
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn uses_running_interpreter_when_it_is_the_activated_one() {
+    let environment = tempfile::tempdir().unwrap();
+    let processes = MockProcesses::new();
+
+    with_python(|python| {
+        let executable: String = python
+            .import("sys")
+            .unwrap()
+            .getattr("executable")
+            .unwrap()
+            .extract()
+            .unwrap();
+        let bin = Path::new(&executable).parent().unwrap();
+        std::os::unix::fs::symlink(bin, environment.path().join("bin")).unwrap();
+        temp_env::with_vars(
+            [
+                ("VIRTUAL_ENV", Some(environment.path())),
+                ("CONDA_PREFIX", None::<&Path>),
+            ],
+            || {
+                let output = execute_with_runner(&processes, python, &["--python", "auto"], false);
+
+                assert_eq!(output.code, 0);
             },
         );
     });
@@ -342,54 +362,11 @@ fn detects_pypy_virtual_environments() {
     });
 }
 
-#[test]
-fn detects_poetry_environment() {
-    let site = PackageSite::new();
-    site.write("demo-1.dist-info", "Name: demo\nVersion: 1\n");
-    let site_path = site.path().to_str().unwrap();
-    let mut processes = MockProcesses::new();
-
-    with_python(|python| {
-        temp_env::with_vars(
-            [
-                ("VIRTUAL_ENV", None::<&str>),
-                ("CONDA_PREFIX", None::<&str>),
-            ],
-            || {
-                let path = python.import("sys").unwrap().getattr("path").unwrap();
-                path.call_method1("insert", (0, site_path)).unwrap();
-                let executable: String = python
-                    .import("sys")
-                    .unwrap()
-                    .getattr("executable")
-                    .unwrap()
-                    .extract()
-                    .unwrap();
-                processes
-                    .expect_run()
-                    .withf(|request| request.program == OsStr::new("poetry"))
-                    .return_once(move |_| Ok(process_output(format!("{executable}\n"))));
-
-                let output = execute_with_runner(&processes, python, &["--json"], false);
-
-                path.call_method1("remove", (site_path,)).unwrap();
-                assert_eq!(
-                    (
-                        output.code,
-                        stdout(&output).contains("\"package_name\": \"demo\""),
-                    ),
-                    (0, true)
-                );
-            },
-        );
-    });
-}
-
 #[rstest]
 #[case::automatic_from_project_root(&["--python", "auto"], "", 1, "Unable to detect virtual environment.\n")]
 #[case::automatic_from_subdirectory(&["--python", "auto"], "src", 1, "Unable to detect virtual environment.\n")]
 #[case::default_from_project_root(&["--freeze", "--warn", "silence"], "", 0, "")]
-fn refuses_poetry_interpreter_inside_working_project(
+fn starts_no_program_for_working_project(
     #[case] args: &[&str],
     #[case] subdirectory: &str,
     #[case] code: i32,
@@ -406,11 +383,9 @@ fn refuses_poetry_interpreter_inside_working_project(
         .join(format!("python{}", std::env::consts::EXE_SUFFIX));
     fs::create_dir_all(planted.parent().unwrap()).unwrap();
     fs::write(&planted, "").unwrap();
-    let mut processes = MockProcesses::new();
-    processes
-        .expect_run()
-        .withf(|request| request.program == OsStr::new("poetry"))
-        .return_once(move |_| Ok(process_output(format!("{}\n", planted.display()))));
+    // Poetry runs the project's plugins and its in-project interpreter to answer, so the mock
+    // allows no program at all: neither Poetry nor the planted interpreter may start.
+    let processes = MockProcesses::new();
 
     with_python(|python| {
         temp_env::with_vars(

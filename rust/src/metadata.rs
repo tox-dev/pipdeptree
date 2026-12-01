@@ -29,6 +29,22 @@ const MAX_LICENSE_NAME: usize = 64;
 // at 255 bytes, so a package installed on one of them stays within this limit.
 const MAX_IDENTITY_LENGTH: usize = 255;
 const ARCHIVE_SUFFIXES: [&str; 5] = ["egg", "pyz", "pyzw", "whl", "zip"];
+// pip takes a requirements line that ends in one of these for the path of a local archive before it
+// reads the line as a requirement, and installs the file of that name from its working directory.
+const PIP_ARCHIVE_SUFFIXES: [&str; 12] = [
+    ".zip",
+    ".whl",
+    ".tar",
+    ".tgz",
+    ".tbz",
+    ".txz",
+    ".tlz",
+    ".tar.gz",
+    ".tar.bz2",
+    ".tar.xz",
+    ".tar.lz",
+    ".tar.lzma",
+];
 
 #[derive(Debug)]
 pub struct Package {
@@ -260,7 +276,7 @@ impl Package {
 
     fn regular_specifier(&self) -> String {
         let name = requirement_text(&self.name);
-        let version = requirement_text(&self.version);
+        let version = pinned_version(&self.version);
         if Version::from_str(&version).is_ok() {
             format!("{name}=={version}")
         } else {
@@ -795,6 +811,23 @@ fn requirement_text(value: &str) -> String {
             }
         })
         .collect()
+}
+
+// A pin ends its line, so a version that ends in an archive suffix would make the line a file name
+// for pip; Windows also drops trailing dots from a path. A '-' in place of the suffix's '.' ends the
+// line in no suffix pip knows, and PEP 440 reads both separators alike in a local version, the one
+// part of a valid version that can spell a suffix, so the pin still names the same release.
+fn pinned_version(value: &str) -> String {
+    let mut version = requirement_text(value);
+    let stem = version.trim_end_matches('.').to_ascii_lowercase();
+    if PIP_ARCHIVE_SUFFIXES
+        .iter()
+        .any(|suffix| stem.ends_with(suffix))
+        && let Some(dot) = stem.rfind('.')
+    {
+        version.replace_range(dot..=dot, "-");
+    }
+    version
 }
 
 // pip splits a requirements file with str.splitlines, which also breaks lines at U+001C to U+001E,

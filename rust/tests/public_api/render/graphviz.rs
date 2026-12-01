@@ -148,6 +148,36 @@ fn pipes_graphviz_formats(
 }
 
 #[test]
+fn runs_graphviz_in_an_empty_directory() {
+    let site = render_site();
+    let mut processes = MockProcesses::new();
+    processes
+        .expect_run()
+        .withf(|request| {
+            request.current_dir.as_deref().is_some_and(|directory| {
+                directory.is_absolute()
+                    && directory
+                        .read_dir()
+                        .is_ok_and(|mut entries| entries.next().is_none())
+            })
+        })
+        .return_once(|_| {
+            Ok(ProcessOutput {
+                success: true,
+                stdout: b"#VRML V2.0 utf8\n".to_vec(),
+                stderr: Vec::new(),
+            })
+        });
+
+    let output = execute_with(&processes, &site, &["--graph-output", "vrml"], false);
+
+    assert_eq!(
+        (output.code, output.stdout.as_slice()),
+        (0, b"#VRML V2.0 utf8\n" as &[u8])
+    );
+}
+
+#[test]
 fn lists_missing_packages_in_reverse_graphs() {
     let site = render_site();
 

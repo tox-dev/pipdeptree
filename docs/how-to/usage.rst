@@ -4,9 +4,8 @@ Usage patterns
 Running in virtualenvs
 ----------------------
 
-By default pipdeptree inspects your active virtual environment (venv, virtualenv or conda). With none active, it asks
-Poetry for the environment of the project in the working directory, and falls back to the interpreter running
-pipdeptree when that fails too. A system installation therefore inspects the system packages:
+By default pipdeptree inspects your active virtual environment (venv, virtualenv or conda). With none active, it falls
+back to the interpreter running pipdeptree. A system installation therefore inspects the system packages:
 
 .. code-block:: console
 
@@ -18,6 +17,9 @@ To inspect a specific interpreter regardless of what is active, pass its path to
 
     $ pipdeptree --python /path/to/venv/bin/python
 
+A bare interpreter name such as ``python3`` uses command lookup on ``PATH``. Use ``./python3`` to select an
+interpreter file in the working directory.
+
 Use ``--python auto`` to require an active virtual environment. The command fails when it cannot find one:
 
 .. code-block:: console
@@ -26,13 +28,14 @@ Use ``--python auto`` to require an active virtual environment. The command fail
 
 Installing pipdeptree inside the virtual environment and running it there gives the same result.
 
-pipdeptree ignores a Poetry environment inside the project it runs in, such as an in-project ``.venv``, because a
-repository can commit one and pipdeptree runs nothing from the working directory unless you name it. To inspect that
-environment, activate it or pass its interpreter.
+pipdeptree does not ask Poetry for the environment of the project it runs in. Poetry answers by loading the plugins
+and running the in-project ``.venv`` interpreter of that project, a repository can commit both, and pipdeptree runs
+nothing from the working directory unless you name it. To inspect a Poetry environment, activate it or pass its
+interpreter. Asking Poetry for that interpreter, as below, runs the same plugins, so do it only in a project you trust.
 
 .. code-block:: console
 
-    $ pipdeptree --python .venv/bin/python
+    $ pipdeptree --python "$(poetry env info --executable)"
 
 from-index (resolve by querying the index)
 -------------------------------------------
@@ -315,12 +318,21 @@ A bare wheel/sdist archive URL or a non-git VCS scheme (``hg+``/``bzr+``/``svn+`
 An unpinned git ref fails the same way, and so does a constraint that carries extras or names a source: a URL, a local
 path or an ``-e`` line.
 
+A URL without a name, such as ``https://h/foo-1.0-py3-none-any.whl`` alone or after ``-e``, fails with the same message.
+A ``-r`` or ``-c`` line and a ``--requirements`` or ``--pyproject`` value must be a local path too; pipdeptree does not
+download them as pip does. It never reads a URL as a relative path, so a directory whose name is spelled like a URL
+needs ``./`` in front.
+
 The resolver can pin a package whose name or version is longer than 255 bytes. pipdeptree stops with an error such as
 ``package 'version' is longer than 255 bytes`` instead of rendering it.
 
 A requirement with more than 4096 bytes before its marker, or with more than 32 whitespace characters in a row after
 the ``@`` of a URL requirement, also stops the command before pipdeptree parses it. The error names the file and line of
 one read from a requirements file.
+
+The resolver also accepts a dependency on a name that ends in an underscore, such as ``helper_``, which is not a project
+name. pipdeptree stops with ``package 'app' has a dependency whose name is not a project name``, where ``app`` is the
+package that declares it.
 
 The installed-environment display options inspect on-disk files, so ``from-index`` does not accept them:
 

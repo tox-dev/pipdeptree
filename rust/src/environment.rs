@@ -1,7 +1,6 @@
 use std::env;
 use std::ffi::CString;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use pep508_rs::{MarkerEnvironment, MarkerEnvironmentBuilder};
 use pyo3::exceptions::PyValueError;
@@ -90,14 +89,14 @@ impl Runtime {
         let (detected, auto_detected) = match options.python.as_deref() {
             Some("auto") => (
                 Some(
-                    detect_interpreter(processes, &current.marker.implementation_name)
+                    detect_interpreter(&current.marker.implementation_name)
                         .ok_or_else(|| Error::message("Unable to detect virtual environment."))?,
                 ),
                 true,
             ),
             Some(value) => (Some(PathBuf::from(value)), false),
             None => (
-                detect_interpreter(processes, &current.marker.implementation_name),
+                detect_interpreter(&current.marker.implementation_name),
                 true,
             ),
         };
@@ -107,7 +106,7 @@ impl Runtime {
             .filter(|_| log_resolved && auto_detected)
             .map(|path| format!("(resolved python: {})\n", path.display()));
         let (info, queried) = if let Some(interpreter) = detected {
-            if same_file(&interpreter, &current.executable) {
+            if !is_program_name(&interpreter) && same_file(&interpreter, &current.executable) {
                 (current, false)
             } else {
                 (InterpreterInfo::query(processes, &interpreter)?, true)
@@ -213,10 +212,13 @@ impl InterpreterInfo {
     }
 
     fn query(processes: &dyn ProcessRunner, interpreter: &Path) -> Result<Self, Error> {
-        // The child starts in an empty directory, where nothing from the user's working directory
-        // can shadow a module or pose as an installed distribution; a relative interpreter path
-        // therefore resolves against the user's directory first.
-        let interpreter = std::path::absolute(interpreter).unwrap_or_else(|_| interpreter.into());
+        // Resolve explicit relative paths before the child changes into an empty directory.
+        // The process runner handles command lookup for bare names.
+        let interpreter = if is_program_name(interpreter) {
+            interpreter.to_path_buf()
+        } else {
+            comparable_path(interpreter)
+        };
         let output = processes
             .run(
                 &ProcessRequest::new(interpreter, ["-c".to_string(), interpreter_query()])
@@ -241,6 +243,11 @@ fn interpreter_query() -> String {
         "import sys\nsys.path[:] = [path for path in sys.path if path]\n\
          import json, os, platform, site\n_paths = sys.path\nprint(json.dumps({INTERPRETER_INFO}))"
     )
+}
+
+// Compare with the original spelling so `./python` remains an explicit path.
+fn is_program_name(interpreter: &Path) -> bool {
+    interpreter.file_name() == Some(interpreter.as_os_str())
 }
 
 fn same_file(left: &Path, right: &Path) -> bool {
@@ -269,7 +276,9 @@ fn comparable_path(path: &Path) -> PathBuf {
     std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
-fn detect_interpreter(processes: &dyn ProcessRunner, implementation: &str) -> Option<PathBuf> {
+// Only an activated environment counts: asking Poetry for the project's environment runs the
+// working directory's plugins and in-project interpreter before Poetry answers.
+fn detect_interpreter(implementation: &str) -> Option<PathBuf> {
     let executable = format!(
         "{}{}",
         if implementation == "pypy" {
@@ -289,16 +298,7 @@ fn detect_interpreter(processes: &dyn ProcessRunner, implementation: &str) -> Op
             }
         }
     }
-    processes
-        .run(
-            &ProcessRequest::new("poetry", ["env", "info", "--executable"])
-                .with_timeout(Duration::from_secs(5)),
-        )
-        .ok()
-        .filter(|output| output.success)
-        .and_then(|output| String::from_utf8(output.stdout).ok())
-        .map(|path| PathBuf::from(path.trim()))
-        .filter(|path| path.exists() && !inside_working_project(path))
+    None
 }
 
 const fn environment_locations() -> [(&'static str, &'static str); 2] {
@@ -306,22 +306,4 @@ const fn environment_locations() -> [(&'static str, &'static str); 2] {
         windows => [("VIRTUAL_ENV", "Scripts"), ("CONDA_PREFIX", "")],
         _ => [("VIRTUAL_ENV", "bin"), ("CONDA_PREFIX", "bin")],
     }
-}
-
-// Poetry picks a `.venv` committed next to the project's pyproject.toml, and the working directory
-// is untrusted. The lexical check catches a `.venv/bin` symlinked elsewhere, through which Python
-// still reads the repository's pyvenv.cfg and site-packages; the canonical check absorbs casing and
-// `\\?\` prefixes on Windows.
-fn inside_working_project(interpreter: &Path) -> bool {
-    env::current_dir().map_or(true, |cwd| {
-        let project = cwd
-            .ancestors()
-            .find(|directory| directory.join("pyproject.toml").is_file())
-            .unwrap_or(&cwd);
-        let interpreter = comparable_path(interpreter);
-        interpreter.starts_with(project)
-            || interpreter
-                .parent()
-                .is_some_and(|bin| canonical_dir(bin).starts_with(canonical_dir(project)))
-    })
 }
