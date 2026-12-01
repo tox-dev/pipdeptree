@@ -44,7 +44,7 @@ def test_query_ignores_distribution_in_working_directory(
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the shim is a shell script")
-def test_query_runs_shim_in_root_directory(
+def test_query_runs_shim_in_root_directory(  # pragma: win32 no cover
     entry_point: Callable[[Sequence[str] | None], int | None],
     interpreter: Path,
     tmp_path: Path,
@@ -59,7 +59,7 @@ def test_query_runs_shim_in_root_directory(
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the query starts in an empty directory")
-def test_query_ignores_relative_search_path_below_root_directory(
+def test_query_ignores_relative_search_path_below_root_directory(  # pragma: win32 no cover
     entry_point: Callable[[Sequence[str] | None], int | None],
     interpreter: Path,
     tmp_path: Path,
