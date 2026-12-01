@@ -1,9 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-use cyclonedx_bom::models::bom::BomReference;
 use cyclonedx_bom::models::component::Classification;
-use cyclonedx_bom::models::composition::{AggregateType, Composition, Compositions};
-use cyclonedx_bom::models::dependency::{Dependencies, Dependency as BomDependency};
 use cyclonedx_bom::models::external_reference::{
     ExternalReference, ExternalReferenceType, ExternalReferences,
 };
@@ -14,7 +11,8 @@ use cyclonedx_bom::prelude::{
     Bom, Component, Components, DateTime, Metadata, NormalizedString, Purl, SpecVersion, Uri,
     Validate,
 };
-use serde_json::{Value, json};
+use serde::Serialize;
+use serde_json::Value;
 
 use crate::Error;
 use crate::graph::{Dependency, Graph};
@@ -73,48 +71,68 @@ pub(super) fn render(graph: &Graph, options: &Options) -> Result<Vec<u8>, Error>
             component.properties = Some(Properties(properties));
         }
         components.insert(reference.clone(), component);
-        dependencies.push(BomDependency {
-            dependency_ref: reference,
-            dependencies: children.into_iter().collect(),
-            provides: Vec::new(),
+        dependencies.push(DependencyEntry {
+            reference,
+            depends_on: children,
         });
     }
     let bom = Bom {
         metadata: Some(metadata(options)),
         components: Some(Components(components.into_values().collect())),
-        dependencies: Some(Dependencies(dependencies)),
-        compositions: (!unknown.is_empty()).then(|| {
-            Compositions(vec![Composition {
-                bom_ref: None,
-                aggregate: AggregateType::Unknown,
-                assemblies: None,
-                dependencies: Some(unknown.into_iter().map(BomReference::new).collect()),
-                vulnerabilities: None,
-                signature: None,
-            }])
-        }),
         spec_version: SpecVersion::V1_5,
         ..Bom::default()
     };
     let mut output = Vec::new();
     bom.output_as_json(&mut output, SpecVersion::V1_5)
         .expect("CycloneDX 1.5 model can be serialized to memory");
-    // The library omits empty dependsOn arrays. An explicit empty array distinguishes known
-    // leaves from missing distributions, whose dependency graph is unknown and has no entry.
-    let mut value: serde_json::Value = serde_json::from_slice(&output)?;
-    let entries = value["dependencies"]
-        .as_array_mut()
-        .expect("BOM includes a dependency array");
-    for entry in entries {
-        entry
-            .as_object_mut()
-            .expect("CycloneDX dependency is an object")
-            .entry("dependsOn")
-            .or_insert_with(|| json!([]));
-    }
-    let mut output = serde_json::to_vec_pretty(&value)?;
+    // The library omits empty dependsOn arrays, but an explicit empty array distinguishes known
+    // leaves from missing distributions, whose dependency graph is unknown and has no entry. The
+    // library writes its spec types only through its own serializer, so these two tables are
+    // serialized here and appended rather than patched into a parsed copy of the whole document,
+    // which on a long chain holds millions of computed properties. Appending keeps the key order
+    // only while no field the library writes after them is set on `bom`.
+    let tables = serde_json::to_vec_pretty(&Tables {
+        dependencies,
+        compositions: (!unknown.is_empty()).then_some([UnknownComposition {
+            aggregate: "unknown",
+            dependencies: unknown,
+        }]),
+    })?;
+    output.truncate(
+        output
+            .strip_suffix(b"\n}")
+            .expect("a pretty JSON object ends on its own line")
+            .len(),
+    );
+    output.push(b',');
+    output.extend_from_slice(
+        tables
+            .strip_prefix(b"{")
+            .expect("a pretty JSON object starts with a brace"),
+    );
     output.push(b'\n');
     Ok(output)
+}
+
+#[derive(Serialize)]
+struct Tables {
+    dependencies: Vec<DependencyEntry>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    compositions: Option<[UnknownComposition; 1]>,
+}
+
+#[derive(Serialize)]
+struct DependencyEntry {
+    #[serde(rename = "ref")]
+    reference: String,
+    #[serde(rename = "dependsOn")]
+    depends_on: BTreeSet<String>,
+}
+
+#[derive(Serialize)]
+struct UnknownComposition {
+    aggregate: &'static str,
+    dependencies: BTreeSet<String>,
 }
 
 fn metadata(options: &Options) -> Metadata {
