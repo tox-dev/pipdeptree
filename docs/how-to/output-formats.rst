@@ -89,8 +89,10 @@ back to the path, and any other location as a plain path. pip drops each backsla
 <https://github.com/pypa/pip/issues/10121>`_), so it would read ``-e C:\proj`` as ``-e C:proj``.
 
 pip reads a line that ends in an archive suffix such as ``.zip``, ``.whl`` or ``.tar.gz`` as the path of a local file
-instead of a requirement. When a version ends in one, freeze writes ``-`` for its last ``.``, as in ``demo==1.0+x-zip``
-for the version ``1.0+x.zip``: pip reads both separators alike in a valid version, so the line pins the same release.
+instead of a requirement. When a version ends in one, trailing dots aside, freeze writes ``-`` for the ``.`` that starts
+the suffix, as in ``demo==1.0+x-zip`` for the version ``1.0+x.zip``: pip reads both separators alike in a valid version,
+so the line pins the same release. An invalid version such as ``1.0.zip`` becomes ``demo===1.0-zip``, which matches no
+release.
 
 json
 ----
