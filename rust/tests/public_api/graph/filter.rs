@@ -2,6 +2,7 @@ use super::super::common::{PackageSite, execute, execute_in, stdout};
 use super::{collect_tree_names, complex_site, visible_names};
 use rstest::rstest;
 use serde_json::Value;
+use std::time::{Duration, Instant};
 
 #[test]
 fn selects_missing_requirements_in_reverse_filters() {
@@ -70,6 +71,35 @@ fn keeps_shared_dependencies_of_excluded_packages() {
     assert_eq!(
         (output.code, visible_names(&output), output.stderr.as_str()),
         (0, vec!["keeper".to_string(), "shared".to_string()], "")
+    );
+}
+
+// Rescanning a dependency's holders on every edge that reaches it was quadratic in the requirements
+// one package has on it; zkeep holds it too, so no scan could stop early.
+#[test]
+fn excludes_dependencies_in_time_linear_in_requirements() {
+    let requires = (0..150_000)
+        .map(|number| format!("Requires-Dist: shared!={number}.5\n"))
+        .collect::<String>();
+    let site = PackageSite::new();
+    site.write(
+        "doomed-1.dist-info",
+        &format!("Name: doomed\nVersion: 1\n{requires}"),
+    );
+    site.write("shared-1.dist-info", "Name: shared\nVersion: 1\n");
+    site.write(
+        "zkeep-1.dist-info",
+        "Name: zkeep\nVersion: 1\nRequires-Dist: shared\n",
+    );
+
+    let start = Instant::now();
+    let output = execute_in(&site, &["--exclude", "doomed", "--exclude-dependencies"]);
+    let elapsed = start.elapsed();
+
+    assert_eq!(
+        (stdout(&output), elapsed < Duration::from_secs(10)),
+        ("zkeep==1\n└── shared [required: Any, installed: 1]\n", true),
+        "took {elapsed:?}"
     );
 }
 
