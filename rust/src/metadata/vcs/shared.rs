@@ -168,15 +168,22 @@ pub(super) fn marker_root(location: &Path, marker: &str, directory_only: bool) -
 
 // Any account can create a checkout in a shared directory above the project, such as /tmp/.hg, and
 // with it choose the remote and commit of every editable below that has no checkout of its own. A
-// marker therefore counts only when it belongs to the project's owner or to root; a link belongs
-// to whoever created it, not to the owner of its target.
+// marker therefore counts when it belongs to the project's owner or to root, or when it sits in a
+// folder only its owner or root can write to; a link belongs to whoever created it.
 #[cfg(unix)]
 fn owned_like(marker: &Path, location: &Path) -> bool {
     use std::fs;
     use std::os::unix::fs::MetadataExt as _;
 
     let owner = |path: &Path| fs::symlink_metadata(path).map(|file| file.uid()).ok();
-    owner(marker).is_some_and(|uid| uid == 0 || owner(location) == Some(uid))
+    let marker_owner = owner(marker);
+    let sealed_parent = marker
+        .parent()
+        .and_then(|parent| fs::symlink_metadata(parent).ok())
+        .is_some_and(|parent| {
+            parent.mode() & 0o022 == 0 && (parent.uid() == 0 || Some(parent.uid()) == marker_owner)
+        });
+    marker_owner.is_some_and(|uid| uid == 0 || owner(location) == Some(uid)) || sealed_parent
 }
 
 // std reports no file owner on other platforms.
