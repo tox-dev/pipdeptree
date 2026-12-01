@@ -28,7 +28,7 @@ Installing pipdeptree inside the virtual environment and running it there gives 
 pipdeptree does not ask Poetry for the environment of the project it runs in. Poetry answers by loading the plugins
 and running the in-project ``.venv`` interpreter of that project, a repository can commit both, and pipdeptree runs
 nothing from the working directory unless you name it. To inspect a Poetry environment, activate it or pass its
-interpreter.
+interpreter. Asking Poetry for that interpreter, as below, runs the same plugins, so do it only in a project you trust.
 
 .. code-block:: console
 

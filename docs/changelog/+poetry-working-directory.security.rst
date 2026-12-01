@@ -3,4 +3,4 @@ plain ``pipdeptree`` and ``--python auto`` started Poetry in the working directo
 ``.poetry/plugins`` and runs its in-project ``.venv`` interpreter before it answers, so a cloned repository that
 committed either ran its own code as the user. Skipping the interpreter Poetry reported did not prevent that. A plain
 run now inspects the interpreter running pipdeptree, and ``--python auto`` fails to detect an environment. To inspect a
-Poetry environment, activate it or pass ``--python "$(poetry env info --executable)"``.
+Poetry environment, activate it or, in a project you trust, pass ``--python "$(poetry env info --executable)"``.
