@@ -1,7 +1,6 @@
 use std::env;
 use std::ffi::CString;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use pep508_rs::{MarkerEnvironment, MarkerEnvironmentBuilder};
 use pyo3::exceptions::PyValueError;
@@ -90,14 +89,14 @@ impl Runtime {
         let (detected, auto_detected) = match options.python.as_deref() {
             Some("auto") => (
                 Some(
-                    detect_interpreter(processes, &current.marker.implementation_name)
+                    detect_interpreter(&current.marker.implementation_name)
                         .ok_or_else(|| Error::message("Unable to detect virtual environment."))?,
                 ),
                 true,
             ),
             Some(value) => (Some(PathBuf::from(value)), false),
             None => (
-                detect_interpreter(processes, &current.marker.implementation_name),
+                detect_interpreter(&current.marker.implementation_name),
                 true,
             ),
         };
@@ -269,7 +268,9 @@ fn comparable_path(path: &Path) -> PathBuf {
     std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
-fn detect_interpreter(processes: &dyn ProcessRunner, implementation: &str) -> Option<PathBuf> {
+// Only an activated environment counts: asking Poetry for the project's environment runs the
+// working directory's plugins and in-project interpreter before Poetry answers.
+fn detect_interpreter(implementation: &str) -> Option<PathBuf> {
     let executable = format!(
         "{}{}",
         if implementation == "pypy" {
@@ -289,16 +290,7 @@ fn detect_interpreter(processes: &dyn ProcessRunner, implementation: &str) -> Op
             }
         }
     }
-    processes
-        .run(
-            &ProcessRequest::new("poetry", ["env", "info", "--executable"])
-                .with_timeout(Duration::from_secs(5)),
-        )
-        .ok()
-        .filter(|output| output.success)
-        .and_then(|output| String::from_utf8(output.stdout).ok())
-        .map(|path| PathBuf::from(path.trim()))
-        .filter(|path| path.exists() && !inside_working_project(path))
+    None
 }
 
 const fn environment_locations() -> [(&'static str, &'static str); 2] {
@@ -306,22 +298,4 @@ const fn environment_locations() -> [(&'static str, &'static str); 2] {
         windows => [("VIRTUAL_ENV", "Scripts"), ("CONDA_PREFIX", "")],
         _ => [("VIRTUAL_ENV", "bin"), ("CONDA_PREFIX", "bin")],
     }
-}
-
-// Poetry picks a `.venv` committed next to the project's pyproject.toml, and the working directory
-// is untrusted. The lexical check catches a `.venv/bin` symlinked elsewhere, through which Python
-// still reads the repository's pyvenv.cfg and site-packages; the canonical check absorbs casing and
-// `\\?\` prefixes on Windows.
-fn inside_working_project(interpreter: &Path) -> bool {
-    env::current_dir().map_or(true, |cwd| {
-        let project = cwd
-            .ancestors()
-            .find(|directory| directory.join("pyproject.toml").is_file())
-            .unwrap_or(&cwd);
-        let interpreter = comparable_path(interpreter);
-        interpreter.starts_with(project)
-            || interpreter
-                .parent()
-                .is_some_and(|bin| canonical_dir(bin).starts_with(canonical_dir(project)))
-    })
 }
