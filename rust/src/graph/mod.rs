@@ -4,6 +4,9 @@ use std::str::FromStr;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use rayon::prelude::*;
+// FxHash has no seed, so these aliases are for tables whose keys package metadata cannot choose,
+// such as node indices. A table keyed by text from metadata (names, extras) spells out the
+// standard library's randomly seeded one instead.
 use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
 
 use pep508_rs::marker::{MarkerTreeKind, MarkerValueExtra};
@@ -90,7 +93,7 @@ pub enum ReverseRoot<'a> {
     },
 }
 
-type SelectedChildren = HashMap<(usize, BTreeSet<String>), Arc<[usize]>>;
+type SelectedChildren = std::collections::HashMap<(usize, BTreeSet<String>), Arc<[usize]>>;
 
 #[derive(Debug, thiserror::Error)]
 pub enum FilterError {
@@ -176,7 +179,7 @@ impl Graph {
             .iter()
             .enumerate()
             .map(|(position, package)| (package.key.clone(), position))
-            .collect::<HashMap<_, _>>();
+            .collect::<std::collections::HashMap<_, _>>();
         let mut warnings = Vec::new();
         let nodes = packages
             .into_iter()
@@ -213,7 +216,7 @@ impl Graph {
         mut package: Package,
         resolved_edges: Option<Vec<ResolvedEdge>>,
         marker: &MarkerEnvironment,
-        index: &HashMap<String, usize>,
+        index: &std::collections::HashMap<String, usize>,
         warnings: &mut Vec<String>,
     ) -> Node {
         let mut mandatory = Vec::new();
@@ -554,7 +557,7 @@ impl Graph {
             .flat_map(|index| self.expanded_children(index))
             .filter(|dependency| dependency.installed_version(self).is_none())
             .map(Dependency::key)
-            .collect::<HashSet<_>>()
+            .collect::<std::collections::HashSet<_>>()
             .len()
     }
 
