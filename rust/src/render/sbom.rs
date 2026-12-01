@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use cyclonedx_bom::models::bom::BomReference;
 use cyclonedx_bom::models::component::Classification;
@@ -231,6 +231,7 @@ fn missing_component(dependency: &Dependency) -> Component {
 
 fn external_references(package: &Package) -> Option<ExternalReferences> {
     let mut references = Vec::new();
+    let mut seen = HashSet::new();
     for value in metadata_values(package, "project-url") {
         let Some((label, url)) = value.split_once(',') else {
             continue;
@@ -238,6 +239,7 @@ fn external_references(package: &Package) -> Option<ExternalReferences> {
         let label = label.trim();
         add_reference(
             &mut references,
+            &mut seen,
             reference_type(label),
             url.trim(),
             format!("from packaging metadata Project-URL: {label}"),
@@ -250,6 +252,7 @@ fn external_references(package: &Package) -> Option<ExternalReferences> {
         for url in metadata_values(package, field) {
             add_reference(
                 &mut references,
+                &mut seen,
                 kind.clone(),
                 url.trim(),
                 format!("from packaging metadata: {field}"),
@@ -261,6 +264,7 @@ fn external_references(package: &Package) -> Option<ExternalReferences> {
 
 fn add_reference(
     references: &mut Vec<ExternalReference>,
+    seen: &mut HashSet<ExternalReference>,
     kind: ExternalReferenceType,
     url: &str,
     comment: String,
@@ -271,7 +275,9 @@ fn add_reference(
     };
     let mut reference = ExternalReference::new(kind, Uri::new(url.as_str()));
     reference.comment = Some(comment);
-    if !references.contains(&reference) {
+    // One METADATA file can hold hundreds of thousands of these headers, so a set finds the
+    // repeats: scanning the list for each header is quadratic in their count.
+    if seen.insert(reference.clone()) {
         references.push(reference);
     }
 }
