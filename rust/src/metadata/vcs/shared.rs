@@ -147,7 +147,8 @@ pub(super) fn build_requirement(input: VcsRequirement<'_>) -> VcsResult {
 }
 
 pub(super) fn marker_root(location: &Path, marker: &str, directory_only: bool) -> Option<PathBuf> {
-    let mut current = location.canonicalize().ok()?;
+    let location = location.canonicalize().ok()?;
+    let mut current = location.clone();
     loop {
         let candidate = current.join(marker);
         if if directory_only {
@@ -155,12 +156,33 @@ pub(super) fn marker_root(location: &Path, marker: &str, directory_only: bool) -
         } else {
             candidate.exists()
         } {
-            return Some(current);
+            // The nearest marker decides. svn searches upwards by itself, so after skipping a refused
+            // checkout for an outer one it would still answer from the refused one.
+            return owned_like(&candidate, &location).then_some(current);
         }
         if !current.pop() {
             return None;
         }
     }
+}
+
+// Any account can create a checkout in a shared directory above the project, such as /tmp/.hg, and
+// with it choose the remote and commit of every editable below that has no checkout of its own. A
+// marker therefore counts only when it belongs to the project's owner or to root; a link belongs
+// to whoever created it, not to the owner of its target.
+#[cfg(unix)]
+fn owned_like(marker: &Path, location: &Path) -> bool {
+    use std::fs;
+    use std::os::unix::fs::MetadataExt as _;
+
+    let owner = |path: &Path| fs::symlink_metadata(path).map(|file| file.uid()).ok();
+    owner(marker).is_some_and(|uid| uid == 0 || owner(location) == Some(uid))
+}
+
+// std reports no file owner on other platforms.
+#[cfg(not(unix))]
+const fn owned_like(_marker: &Path, _location: &Path) -> bool {
+    true
 }
 
 pub(super) fn local_path(value: &str) -> bool {
