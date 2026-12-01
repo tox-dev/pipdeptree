@@ -2,6 +2,7 @@ use super::super::common::{PackageSite, execute, execute_in, stdout};
 use super::{collect_tree_names, complex_site, visible_names};
 use rstest::rstest;
 use serde_json::Value;
+use std::fmt::Write as _;
 use std::time::{Duration, Instant};
 
 #[test]
@@ -78,9 +79,10 @@ fn keeps_shared_dependencies_of_excluded_packages() {
 // one package has on it; zkeep holds it too, so no scan could stop early.
 #[test]
 fn excludes_dependencies_in_time_linear_in_requirements() {
-    let requires = (0..150_000)
-        .map(|number| format!("Requires-Dist: shared!={number}.5\n"))
-        .collect::<String>();
+    let requires = (0..150_000).fold(String::new(), |mut lines, number| {
+        let _ = writeln!(lines, "Requires-Dist: shared!={number}.5");
+        lines
+    });
     let site = PackageSite::new();
     site.write(
         "doomed-1.dist-info",
