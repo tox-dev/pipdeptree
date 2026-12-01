@@ -1065,7 +1065,7 @@ fn reports_missing_resolver_module() {
     "source file does not exist"
 )]
 #[case::url_requirements(
-    &["from-index", "--requirements", "https://example.com/requirements.txt"],
+    &["from-index", "--requirements", "https://user:token@example.com/requirements.txt"],
     "source file must be a local path, not a URL: https://example.com/requirements.txt"
 )]
 #[case::url_pyproject(

@@ -849,12 +849,13 @@ fn adapt_result(result: &pyo3::Bound<'_, pyo3::PyAny>) -> Result<Discovered, Err
 }
 
 fn require_file(path: &Path) -> Result<&Path, Error> {
-    if path.to_str().is_some_and(has_url_scheme) {
-        Err(Error::message(format!(
+    if let Some(url) = path.to_str().filter(|text| has_url_scheme(text)) {
+        return Err(Error::message(format!(
             "source file must be a local path, not a URL: {}",
-            path.display()
-        )))
-    } else if path.is_file() {
+            without_credentials(url.to_string())
+        )));
+    }
+    if path.is_file() {
         Ok(path)
     } else {
         Err(Error::message(format!(
