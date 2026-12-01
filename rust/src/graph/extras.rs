@@ -1,4 +1,4 @@
-use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
+use rustc_hash::FxHashMap as HashMap;
 use std::collections::{BTreeSet, VecDeque};
 use std::sync::{Arc, PoisonError};
 
@@ -78,6 +78,7 @@ impl Graph {
     }
 
     pub(super) fn activate_satisfied_extras(&mut self) {
+        // Metadata chooses the extra names, so the tables keyed by them need a seeded hasher.
         let mut satisfied = self
             .nodes
             .iter()
@@ -88,7 +89,7 @@ impl Graph {
                     .cloned()
                     .map(move |extra| (index, extra))
             })
-            .collect::<HashSet<_>>();
+            .collect::<std::collections::HashSet<_>>();
         // Grouping the activating extras under their shared requirement checks the extras it
         // requests once; a check per activating extra would record each of them once for every
         // extra that activates the requirement.
@@ -103,7 +104,7 @@ impl Graph {
                     .push(pair.clone());
             }
         }
-        let mut dependents = HashMap::<(usize, String), Vec<_>>::default();
+        let mut dependents = std::collections::HashMap::<(usize, String), Vec<_>>::new();
         let mut unsatisfied = VecDeque::new();
         for (requirement, (dependency, _)) in &activated {
             let Some(target) = dependency
