@@ -72,7 +72,7 @@ fn pending_transaction(root: &Path) -> bool {
         administrative.join("wc.db").is_symlink()
             || ["wc.db-journal", "wc.db-wal"].iter().any(|name| {
                 fs::symlink_metadata(administrative.join(name))
-                    .is_ok_and(|pending| !pending.is_file() || pending.len() > 0)
+                    .is_ok_and(|pending| pending.len() > 0)
             })
     })
 }
