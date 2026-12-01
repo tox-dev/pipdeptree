@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import shlex
 import subprocess  # ruff:ignore[suspicious-subprocess-import]  # The query must run in a fresh interpreter.
 import sys
 import venv
@@ -36,6 +37,39 @@ def test_query_ignores_distribution_in_working_directory(
     dist_info: Final[Path] = working_directory / "planted-1.dist-info"
     dist_info.mkdir()
     (dist_info / "METADATA").write_text("Name: planted\nVersion: 1\n")
+
+    code: Final[int | None] = entry_point(["--python", str(interpreter), "--freeze"])
+
+    assert (code, "planted" in capsys.readouterr().out) == (0, False)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the shim is a shell script")
+def test_query_runs_shim_in_root_directory(
+    entry_point: Callable[[Sequence[str] | None], int | None],
+    interpreter: Path,
+    tmp_path: Path,
+) -> None:
+    shim: Final[Path] = tmp_path / "shim"
+    shim.write_text(f'#!/bin/sh\npwd -P > "$0.cwd"\nexec {shlex.quote(str(interpreter))} "$@"\n')
+    shim.chmod(0o755)
+
+    code: Final[int | None] = entry_point(["--python", str(shim), "--freeze"])
+
+    assert (code, shim.with_name("shim.cwd").read_text()) == (0, "/\n")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the query starts in an empty directory")
+def test_query_ignores_relative_search_path_below_root_directory(
+    entry_point: Callable[[Sequence[str] | None], int | None],
+    interpreter: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    dist_info: Final[Path] = tmp_path / "site" / "planted-1.dist-info"
+    dist_info.mkdir(parents=True)
+    (dist_info / "METADATA").write_text("Name: planted\nVersion: 1\n")
+    monkeypatch.setenv("PYTHONPATH", str(dist_info.parent.relative_to(dist_info.anchor)))
 
     code: Final[int | None] = entry_point(["--python", str(interpreter), "--freeze"])
 
