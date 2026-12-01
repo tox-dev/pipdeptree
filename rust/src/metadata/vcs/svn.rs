@@ -27,6 +27,9 @@ impl super::Vcs for Svn {
         package: &str,
         root: &Path,
     ) -> VcsResult {
+        if pending_transaction(root) {
+            return VcsResult::error(Some("svn"), VcsError::NoRemote);
+        }
         let (info, failure) = match command(
             processes,
             "svn",
@@ -55,6 +58,23 @@ impl super::Vcs for Svn {
             include_subdirectory: false,
         })
     }
+}
+
+// svn has no read-only mode: it opens .svn/wc.db for writing, and SQLite first finishes the
+// transaction that a journal or WAL beside the database describes. A rollback journal can name one
+// more file, anywhere on disk, that SQLite then deletes, and the working copy comes from package
+// metadata. svn moves on to the parent directory when it cannot open a database, so every ancestor
+// counts, and SQLite looks beside the target of a linked database, so such a database is refused.
+// svn itself leaves no WAL and only an empty journal behind.
+fn pending_transaction(root: &Path) -> bool {
+    root.ancestors().any(|directory| {
+        let administrative = directory.join(".svn");
+        administrative.join("wc.db").is_symlink()
+            || ["wc.db-journal", "wc.db-wal"].iter().any(|name| {
+                fs::symlink_metadata(administrative.join(name))
+                    .is_ok_and(|pending| pending.len() > 0)
+            })
+    })
 }
 
 fn legacy_info(location: &Path) -> Option<(String, String)> {
