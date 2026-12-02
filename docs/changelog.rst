@@ -6,6 +6,14 @@
 
 .. towncrier release notes start
 
+.. _release-4-2-18:
+
+*********************
+ 4.2.18 (2026-12-02)
+*********************
+
+No significant changes.
+
 .. _release-4-2-17:
 
 *********************
