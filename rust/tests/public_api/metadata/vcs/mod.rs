@@ -24,6 +24,15 @@ mod svn;
     "first\n42\n",
     "-e bzr+https://example.com/repo@42#egg=demo"
 )]
+#[case::bzr_quoted_revision(
+    ".bzr",
+    "bzr",
+    &["info"],
+    "  checkout of branch: https://example.com/repo\n",
+    &["revno"],
+    "4 2#x\n",
+    "-e bzr+https://example.com/repo@4%202%23x#egg=demo"
+)]
 #[case::bzr_credentials(
     ".bzr",
     "bzr",
@@ -66,12 +75,6 @@ fn freezes_marker_based_repositories(
     let mut processes = MockProcesses::new();
     expect_process(
         &mut processes,
-        "git",
-        &["rev-parse", "--show-toplevel"],
-        Err(ProcessError::NotFound),
-    );
-    expect_process(
-        &mut processes,
         program,
         first_args,
         Ok(process_output(first_stdout)),
@@ -102,12 +105,6 @@ fn reports_timed_out_marker_lookups(
     fs::create_dir(repository.path().join(marker)).unwrap();
     let site = editable_site(repository.path());
     let mut processes = MockProcesses::new();
-    expect_process(
-        &mut processes,
-        "git",
-        &["rev-parse", "--show-toplevel"],
-        Err(ProcessError::NotFound),
-    );
     expect_process(&mut processes, program, args, Err(ProcessError::TimedOut));
 
     assert_eq!(
@@ -120,64 +117,11 @@ fn reports_timed_out_marker_lookups(
 }
 
 #[test]
-fn reports_timed_out_git_roots() {
-    let repository = tempfile::tempdir().unwrap();
-    let site = editable_site(repository.path());
-    let mut processes = MockProcesses::new();
-    expect_process(
-        &mut processes,
-        "git",
-        &["rev-parse", "--show-toplevel"],
-        Err(ProcessError::TimedOut),
-    );
-
-    assert_eq!(
-        freeze(&site, &processes),
-        format!(
-            "# Editable VCS install whose lookup timed out (demo==1)\n-e {}/\n",
-            repository.path().display()
-        )
-    );
-}
-
-#[test]
-fn finds_marker_repositories_after_a_timed_out_git_root() {
-    let repository = tempfile::tempdir().unwrap();
-    fs::create_dir(repository.path().join(".bzr")).unwrap();
-    let site = editable_site(repository.path());
-    let mut processes = MockProcesses::new();
-    expect_process(
-        &mut processes,
-        "git",
-        &["rev-parse", "--show-toplevel"],
-        Err(ProcessError::TimedOut),
-    );
-    expect_process(
-        &mut processes,
-        "bzr",
-        &["info"],
-        Ok(process_output(
-            "  checkout of branch: https://example.com/repo\n",
-        )),
-    );
-    expect_process(
-        &mut processes,
-        "bzr",
-        &["revno"],
-        Ok(process_output("42\n")),
-    );
-
-    assert_eq!(
-        freeze(&site, &processes),
-        "-e bzr+https://example.com/repo@42#egg=demo\n"
-    );
-}
-
-#[test]
 fn stops_vcs_lookups_after_two_timeouts() {
     let repositories = [(); 3].map(|()| tempfile::tempdir().unwrap());
     let site = PackageSite::new();
     for (index, repository) in repositories.iter().enumerate() {
+        git_checkout(repository.path(), COMMIT);
         write_editable(&site, &format!("p{index}"), repository.path());
     }
     let mut processes = MockProcesses::new();
@@ -191,9 +135,9 @@ fn stops_vcs_lookups_after_two_timeouts() {
         freeze(&site, &processes),
         format!(
             concat!(
-                "# Editable VCS install whose lookup timed out (p0==1)\n-e {}/\n",
-                "# Editable VCS install whose lookup timed out (p1==1)\n-e {}/\n",
-                "# Editable VCS install whose lookup timed out (p2==1)\n-e {}/\n",
+                "# Editable git install whose lookup timed out (p0==1)\n-e {}/\n",
+                "# Editable git install whose lookup timed out (p1==1)\n-e {}/\n",
+                "# Editable git install whose lookup timed out (p2==1)\n-e {}/\n",
             ),
             repositories[0].path().display(),
             repositories[1].path().display(),
@@ -206,13 +150,7 @@ fn stops_vcs_lookups_after_two_timeouts() {
 fn freezes_editables_without_version_control() {
     let repository = tempfile::tempdir().unwrap();
     let site = editable_site(repository.path());
-    let mut processes = MockProcesses::new();
-    expect_process(
-        &mut processes,
-        "git",
-        &["rev-parse", "--show-toplevel"],
-        Err(ProcessError::NotFound),
-    );
+    let processes = MockProcesses::new();
 
     assert_eq!(
         freeze(&site, &processes),
@@ -228,8 +166,7 @@ fn freezes_missing_editable_locations() {
     let directory = tempfile::tempdir().unwrap();
     let location = directory.path().join("missing");
     let site = editable_site(&location);
-    let mut processes = MockProcesses::new();
-    expect_no_git(&mut processes, &location);
+    let processes = MockProcesses::new();
 
     assert_eq!(
         freeze(&site, &processes),
@@ -241,60 +178,37 @@ fn freezes_missing_editable_locations() {
 }
 
 #[rstest]
-#[case::no_version_control(
-    Err(ProcessError::NotFound),
-    None,
-    None,
-    "# Editable install with no version control (demo==1)"
-)]
+#[case::no_version_control(false, None, "# Editable install with no version control (demo==1)")]
 #[case::no_remote(
-    Ok(()),
+    true,
     Some(Ok(process_output(""))),
-    None,
     "# Editable git install with no remote (demo==1)"
 )]
 #[case::invalid_remote(
-    Ok(()),
+    true,
     Some(Ok(process_output("remote.origin.url invalid::remote"))),
-    Some(Ok(process_output("commit"))),
     "# Editable git install (demo==1) with either a deleted local remote or invalid URI:"
 )]
 #[case::timed_out(
-    Err(ProcessError::TimedOut),
-    None,
-    None,
-    "# Editable VCS install whose lookup timed out (demo==1)"
+    true,
+    Some(Err(ProcessError::TimedOut)),
+    "# Editable git install whose lookup timed out (demo==1)"
 )]
 fn freezes_editable_locations_with_backslashes_as_file_urls(
-    #[case] root: Result<(), ProcessError>,
+    #[case] checkout: bool,
     #[case] remote: Option<Result<ProcessOutput, ProcessError>>,
-    #[case] commit: Option<Result<ProcessOutput, ProcessError>>,
     #[case] comment: &str,
 ) {
     let directory = tempfile::tempdir().unwrap();
     let location = directory.path().join(r"C:\proj");
     fs::create_dir(&location).unwrap();
+    if checkout {
+        git_checkout(&location, COMMIT);
+    }
     let site = editable_site(&location);
     let mut processes = MockProcesses::new();
-    match root {
-        Ok(()) => expect_git_root(&mut processes, &location),
-        Err(error) => expect_process(
-            &mut processes,
-            "git",
-            &["rev-parse", "--show-toplevel"],
-            Err(error),
-        ),
-    }
     if let Some(remote) = remote {
-        expect_process(
-            &mut processes,
-            "git",
-            &["config", "--get-regexp", r"remote\..*\.url"],
-            remote,
-        );
-    }
-    if let Some(commit) = commit {
-        expect_process(&mut processes, "git", &["rev-parse", "HEAD"], commit);
+        expect_git_remotes(&mut processes, &location, remote);
     }
 
     assert_eq!(
@@ -346,24 +260,35 @@ fn freeze(site: &PackageSite, processes: &MockProcesses) -> String {
     })
 }
 
-fn expect_git_root(processes: &mut MockProcesses, repository: &Path) {
+const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
+
+fn git_checkout(repository: &Path, head: &str) {
+    let git_dir = repository.join(".git");
+    fs::create_dir_all(&git_dir).unwrap();
+    fs::write(git_dir.join("HEAD"), format!("{head}\n")).unwrap();
+    fs::write(git_dir.join("config"), "").unwrap();
+}
+
+fn expect_git_remotes(
+    processes: &mut MockProcesses,
+    repository: &Path,
+    result: Result<ProcessOutput, ProcessError>,
+) {
+    let config = dunce::canonicalize(repository)
+        .unwrap()
+        .join(".git")
+        .join("config");
     expect_process(
         processes,
         "git",
-        &["rev-parse", "--show-toplevel"],
-        Ok(process_output(repository.to_string_lossy().into_owned())),
+        &[
+            "config",
+            "--file",
+            config.to_str().unwrap(),
+            "--no-includes",
+            "--get-regexp",
+            r"remote\..*\.url",
+        ],
+        result,
     );
-}
-
-fn expect_no_git(processes: &mut MockProcesses, location: &Path) {
-    let location = location.to_path_buf();
-    processes
-        .expect_run()
-        .withf(move |request| {
-            request.program == "git"
-                && request.args == ["rev-parse", "--show-toplevel"]
-                && request.current_dir.as_ref() == Some(&location)
-        })
-        .times(1)
-        .return_once(|_| Err(ProcessError::NotFound));
 }

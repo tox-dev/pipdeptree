@@ -14,11 +14,7 @@ use shared::{VcsError, VcsResult, path_url, reset_stall_budget};
 // One backend per supported VCS. Adding a system means adding its module and one entry here; the
 // dispatch, cache reset, and innermost-root selection all iterate this slice.
 trait Vcs {
-    fn root(
-        &self,
-        processes: &dyn ProcessRunner,
-        location: &Path,
-    ) -> Result<Option<PathBuf>, VcsError>;
+    fn root(&self, location: &Path) -> Option<PathBuf>;
     fn requirement(
         &self,
         processes: &dyn ProcessRunner,
@@ -45,22 +41,11 @@ pub(super) fn editable_requirement(
     package: &str,
     version: &str,
 ) -> String {
-    // A timed-out root lookup leaves the other backends free to find the checkout.
-    let mut root_error = None;
     let roots = BACKENDS
         .iter()
-        .filter_map(|backend| match backend.root(processes, location) {
-            Ok(root) => Some((root?, *backend)),
-            Err(error) => {
-                root_error = Some(error);
-                None
-            }
-        })
+        .filter_map(|backend| Some((backend.root(location)?, *backend)))
         .collect::<Vec<_>>();
     let Some((root, backend)) = innermost(roots) else {
-        if let Some(error) = root_error {
-            return format_result(location, package, version, VcsResult::error(None, error));
-        }
         return format!(
             "# Editable install with no version control ({package}=={version})\n-e {}",
             requirement_location(location)
@@ -81,15 +66,15 @@ fn format_result(location: &Path, package: &str, version: &str, result: VcsResul
     let comment = match result.error {
         VcsError::NoRemote => Some(format!(
             "# Editable {} install with no remote ({package}=={version})",
-            result.name.unwrap_or("VCS")
+            result.name
         )),
         VcsError::InvalidRemote => Some(format!(
             "# Editable {} install ({package}=={version}) with either a deleted local remote or invalid URI:",
-            result.name.unwrap_or("VCS")
+            result.name
         )),
         VcsError::TimedOut => Some(format!(
             "# Editable {} install whose lookup timed out ({package}=={version})",
-            result.name.unwrap_or("VCS")
+            result.name
         )),
         VcsError::None | VcsError::CommandNotFound => None,
     };

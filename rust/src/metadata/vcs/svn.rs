@@ -12,12 +12,8 @@ use super::shared::{
 pub(super) struct Svn;
 
 impl super::Vcs for Svn {
-    fn root(
-        &self,
-        _processes: &dyn ProcessRunner,
-        location: &Path,
-    ) -> Result<Option<std::path::PathBuf>, VcsError> {
-        Ok(marker_root(location, ".svn", true))
+    fn root(&self, location: &Path) -> Option<std::path::PathBuf> {
+        marker_root(location, ".svn", Path::is_dir)
     }
 
     fn requirement(
@@ -28,7 +24,7 @@ impl super::Vcs for Svn {
         root: &Path,
     ) -> VcsResult {
         if pending_transaction(root) {
-            return VcsResult::error(Some("svn"), VcsError::NoRemote);
+            return VcsResult::error("svn", VcsError::NoRemote);
         }
         let (info, failure) = match command(
             processes,
@@ -41,11 +37,11 @@ impl super::Vcs for Svn {
             Err(CommandError::Failed) => (None, VcsError::NoRemote),
             Err(CommandError::TimedOut) => (None, VcsError::TimedOut),
             Err(CommandError::NotFound) => {
-                return VcsResult::error(Some("svn"), VcsError::CommandNotFound);
+                return VcsResult::error("svn", VcsError::CommandNotFound);
             }
         };
         let Some((remote, revision)) = info.or_else(|| legacy_info(location)) else {
-            return VcsResult::error(Some("svn"), failure);
+            return VcsResult::error("svn", failure);
         };
         build_requirement(VcsRequirement {
             vcs: "svn",

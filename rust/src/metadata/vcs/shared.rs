@@ -17,7 +17,7 @@ pub(super) enum VcsError {
 #[derive(Debug, Eq, PartialEq)]
 pub(super) struct VcsResult {
     pub(super) requirement: Option<String>,
-    pub(super) name: Option<&'static str>,
+    pub(super) name: &'static str,
     pub(super) error: VcsError,
 }
 
@@ -47,7 +47,7 @@ pub(super) enum ExitStatusPolicy {
 }
 
 impl VcsResult {
-    pub(super) const fn error(name: Option<&'static str>, error: VcsError) -> Self {
+    pub(super) const fn error(name: &'static str, error: VcsError) -> Self {
         Self {
             requirement: None,
             name,
@@ -141,21 +141,22 @@ pub(super) fn build_requirement(input: VcsRequirement<'_>) -> VcsResult {
     }
     VcsResult {
         requirement: Some(requirement),
-        name: Some(input.vcs),
+        name: input.vcs,
         error: VcsError::None,
     }
 }
 
-pub(super) fn marker_root(location: &Path, marker: &str, directory_only: bool) -> Option<PathBuf> {
-    let location = location.canonicalize().ok()?;
+pub(super) fn marker_root(
+    location: &Path,
+    marker: &str,
+    accept: fn(&Path) -> bool,
+) -> Option<PathBuf> {
+    // A verbatim Windows path would leak into file URLs and is no path git can open.
+    let location = dunce::canonicalize(location).ok()?;
     let mut current = location.clone();
     loop {
         let candidate = current.join(marker);
-        if if directory_only {
-            candidate.is_dir()
-        } else {
-            candidate.exists()
-        } {
+        if accept(&candidate) {
             // The nearest marker decides. svn searches upwards by itself, so after skipping a refused
             // checkout for an outer one it would still answer from the refused one.
             return owned_like(&candidate, &location).then_some(current);

@@ -6,7 +6,7 @@ use _pipdeptree::{ProcessError, ProcessOutput};
 use rstest::rstest;
 
 use super::super::super::common::{MockProcesses, process_output, write_oversized};
-use super::{editable_site, expect_no_git, freeze};
+use super::{editable_site, freeze};
 
 const REMOTE: &str = "[paths]\ndefault = https://example.com/repo\n";
 
@@ -42,7 +42,6 @@ fn write_hgrc(repository: &Path, content: &str) {
 fn freeze_hg(repository: &Path, commit: Result<ProcessOutput, ProcessError>) -> String {
     let site = editable_site(repository);
     let mut processes = MockProcesses::new();
-    expect_no_git(&mut processes, repository);
     processes
         .expect_run()
         .withf(|request| {

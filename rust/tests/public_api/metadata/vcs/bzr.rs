@@ -4,7 +4,7 @@ use _pipdeptree::{ProcessError, ProcessOutput};
 use rstest::rstest;
 
 use super::super::super::common::{MockProcesses, expect_process, process_output};
-use super::{editable_site, expect_no_git, freeze};
+use super::{editable_site, freeze};
 
 #[rstest]
 #[case::empty_remote(Ok(process_output("")), None, true)]
@@ -38,7 +38,6 @@ fn reports_bzr_failures(
     fs::create_dir(repository.path().join(".bzr")).unwrap();
     let site = editable_site(repository.path());
     let mut processes = MockProcesses::new();
-    expect_no_git(&mut processes, repository.path());
     expect_process(&mut processes, "bzr", &["info"], remote);
     if let Some(revision) = revision {
         expect_process(&mut processes, "bzr", &["revno"], revision);
@@ -68,7 +67,6 @@ fn normalizes_bzr_remotes(#[case] local: bool, #[case] expected: &str) {
     };
     let site = editable_site(repository.path());
     let mut processes = MockProcesses::new();
-    expect_no_git(&mut processes, repository.path());
     expect_process(
         &mut processes,
         "bzr",
@@ -90,7 +88,6 @@ fn keeps_bzr_remote_links_unresolved() {
     std::os::unix::fs::symlink(outside.path(), &link).unwrap();
     let site = editable_site(repository.path());
     let mut processes = MockProcesses::new();
-    expect_no_git(&mut processes, repository.path());
     expect_process(
         &mut processes,
         "bzr",

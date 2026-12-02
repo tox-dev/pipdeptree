@@ -12,12 +12,8 @@ use super::shared::{
 pub(super) struct Hg;
 
 impl super::Vcs for Hg {
-    fn root(
-        &self,
-        _processes: &dyn ProcessRunner,
-        location: &Path,
-    ) -> Result<Option<std::path::PathBuf>, VcsError> {
-        Ok(marker_root(location, ".hg", false))
+    fn root(&self, location: &Path) -> Option<std::path::PathBuf> {
+        marker_root(location, ".hg", Path::exists)
     }
 
     fn requirement(
@@ -29,10 +25,10 @@ impl super::Vcs for Hg {
     ) -> VcsResult {
         let commit = match required_command(processes, &["parents", "--template={node}"], root) {
             Ok(commit) => commit,
-            Err(error) => return VcsResult::error(Some("hg"), error),
+            Err(error) => return VcsResult::error("hg", error),
         };
         let Some(remote) = default_path(root).map(normalize_local_remote) else {
-            return VcsResult::error(Some("hg"), VcsError::NoRemote);
+            return VcsResult::error("hg", VcsError::NoRemote);
         };
         build_requirement(VcsRequirement {
             vcs: "hg",

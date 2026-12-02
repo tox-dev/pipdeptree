@@ -4,7 +4,7 @@ use _pipdeptree::{ProcessError, ProcessOutput};
 use rstest::rstest;
 
 use super::super::super::common::{MockProcesses, expect_process, process_output, write_oversized};
-use super::{editable_site, expect_no_git, freeze};
+use super::{editable_site, freeze};
 
 #[rstest]
 #[case::failed_svn(Ok(ProcessOutput { success: false, stdout: Vec::new(), stderr: Vec::new() }))]
@@ -19,12 +19,6 @@ fn uses_legacy_subversion_metadata(#[case] info: Result<ProcessOutput, ProcessEr
     .unwrap();
     let site = editable_site(repository.path());
     let mut processes = MockProcesses::new();
-    expect_process(
-        &mut processes,
-        "git",
-        &["rev-parse", "--show-toplevel"],
-        Err(ProcessError::NotFound),
-    );
     expect_process(&mut processes, "svn", &["info", "--xml"], info);
 
     assert_eq!(
@@ -43,7 +37,6 @@ fn ignores_oversized_legacy_subversion_metadata() {
     );
     let site = editable_site(repository.path());
     let mut processes = MockProcesses::new();
-    expect_no_git(&mut processes, repository.path());
     expect_process(
         &mut processes,
         "svn",
@@ -81,7 +74,6 @@ fn ignores_linked_legacy_subversion_metadata(#[case] target: &str, #[case] link:
     std::os::unix::fs::symlink(outside.path().join(target), link).unwrap();
     let site = editable_site(repository.path());
     let mut processes = MockProcesses::new();
-    expect_no_git(&mut processes, repository.path());
     expect_process(
         &mut processes,
         "svn",
@@ -114,8 +106,7 @@ fn skips_subversion_with_a_pending_transaction(#[case] pending: &str) {
     fs::create_dir_all(pending.parent().unwrap()).unwrap();
     fs::write(pending, "pending").unwrap();
     let site = editable_site(&project);
-    let mut processes = MockProcesses::new();
-    expect_no_git(&mut processes, &project);
+    let processes = MockProcesses::new();
 
     assert_eq!(
         freeze(&site, &processes),
@@ -139,8 +130,7 @@ fn skips_subversion_with_a_linked_database() {
     )
     .unwrap();
     let site = editable_site(repository.path());
-    let mut processes = MockProcesses::new();
-    expect_no_git(&mut processes, repository.path());
+    let processes = MockProcesses::new();
 
     assert_eq!(
         freeze(&site, &processes),
@@ -159,7 +149,6 @@ fn runs_subversion_beside_an_empty_journal() {
     fs::write(repository.path().join(".svn/wc.db-journal"), "").unwrap();
     let site = editable_site(repository.path());
     let mut processes = MockProcesses::new();
-    expect_no_git(&mut processes, repository.path());
     expect_process(
         &mut processes,
         "svn",
@@ -205,7 +194,6 @@ fn reports_subversion_failures(
     }
     let site = editable_site(repository.path());
     let mut processes = MockProcesses::new();
-    expect_no_git(&mut processes, repository.path());
     expect_process(&mut processes, "svn", &["info", "--xml"], result);
 
     let frozen = freeze(&site, &processes);
@@ -225,7 +213,6 @@ fn unescapes_subversion_info() {
     fs::create_dir(repository.path().join(".svn")).unwrap();
     let site = editable_site(repository.path());
     let mut processes = MockProcesses::new();
-    expect_no_git(&mut processes, repository.path());
     expect_process(
         &mut processes,
         "svn",
