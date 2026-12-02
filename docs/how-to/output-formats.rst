@@ -94,6 +94,15 @@ the suffix, as in ``demo==1.0+x-zip`` for the version ``1.0+x.zip``: pip reads b
 so the line pins the same release. An invalid version such as ``1.0.zip`` becomes ``demo===1.0-zip``, which matches no
 release.
 
+For an editable install in a git checkout, freeze takes the nearest ``.git`` directory, or ``.git`` file naming one,
+above the project and reads ``HEAD`` and its refs as files. It asks git only to parse the remotes out of the
+``config`` file, started outside any checkout so that git loads no repository config. A reftable repository's refs are
+copied into a temporary git directory first, since git reads those only with a repository set up. The checkout's
+``[include]``, ``includeIf`` and ``core.worktree`` settings therefore have no effect, so the output does not depend on
+which paths they name, and the repository root is always the directory that holds ``.git``. A ``HEAD`` that names a
+ref outside ``refs/``, a ref that leads out of the git directory, or a linked worktree of a reftable repository leaves
+the install without a commit.
+
 json
 ----
 

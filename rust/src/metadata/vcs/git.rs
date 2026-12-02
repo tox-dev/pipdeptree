@@ -1,12 +1,17 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
+use tempfile::TempDir;
+
+use crate::metadata::read_bounded;
 use crate::process::ProcessRunner;
 
 use super::shared::{
     CommandError, ExitStatusPolicy, VcsError, VcsRequirement, VcsResult, build_requirement,
-    command, local_path, path_url,
+    command, local_path, marker_root, path_url,
 };
 
 pub(super) struct Git;
@@ -20,23 +25,13 @@ thread_local! {
     static ROOT_INFO: RefCell<HashMap<PathBuf, RootInfo>> = RefCell::new(HashMap::new());
 }
 
+// The checkout comes from package metadata, and git applies its config before answering any
+// command run inside it: `[include]` and `includeIf` read other files and `core.worktree` resolves
+// another directory, so the output would reveal which paths exist outside the checkout. The root,
+// HEAD and refs are therefore read as data, and git only parses the config file without includes.
 impl super::Vcs for Git {
-    fn root(
-        &self,
-        processes: &dyn ProcessRunner,
-        location: &Path,
-    ) -> Result<Option<PathBuf>, VcsError> {
-        match command(
-            processes,
-            "git",
-            &["rev-parse", "--show-toplevel"],
-            location,
-            ExitStatusPolicy::RequireSuccess,
-        ) {
-            Ok(root) => Ok(Some(PathBuf::from(root)).filter(|root| !root.is_empty())),
-            Err(CommandError::TimedOut) => Err(VcsError::TimedOut),
-            Err(CommandError::NotFound | CommandError::Failed) => Ok(None),
-        }
+    fn root(&self, location: &Path) -> Option<PathBuf> {
+        marker_root(location, ".git", is_git_marker)
     }
 
     fn requirement(
@@ -54,7 +49,7 @@ impl super::Vcs for Git {
         });
         let (remote, commit) = match info {
             Ok(info) => info,
-            Err(error) => return VcsResult::error(Some("git"), error),
+            Err(error) => return VcsResult::error("git", error),
         };
         build_requirement(VcsRequirement {
             vcs: "git",
@@ -73,34 +68,75 @@ impl super::Vcs for Git {
     }
 }
 
+// Like git, skip a `.git` that is neither a directory nor a `gitdir:` file. Following a link here
+// would make the root depend on whether the path it names exists.
+fn is_git_marker(marker: &Path) -> bool {
+    fs::symlink_metadata(marker).is_ok_and(|metadata| {
+        metadata.is_dir()
+            || (metadata.is_file()
+                && marker
+                    .parent()
+                    .and_then(|root| data_file(root, ".git"))
+                    .is_some_and(|content| content.starts_with("gitdir:")))
+    })
+}
+
 fn root_info(processes: &dyn ProcessRunner, root: &Path) -> RootInfo {
-    let remote = match remote(processes, root) {
+    let git_dir = git_dir(root).ok_or(VcsError::NoRemote)?;
+    let common_dir = common_dir(&git_dir);
+    let remote = match remote(processes, &common_dir.join("config")) {
         Ok(Some(remote)) => remote,
         Ok(None) => return Err(VcsError::NoRemote),
         Err(error) => return Err(error.into()),
     };
-    let commit = match command(
-        processes,
-        "git",
-        &["rev-parse", "HEAD"],
-        root,
-        ExitStatusPolicy::RequireSuccess,
-    ) {
-        Ok(commit) if !commit.is_empty() => commit,
-        Ok(_) => return Err(VcsError::NoRemote),
-        Err(error) => return Err(error.into()),
+    let commit = if git_dir == common_dir
+        && let Some(tables) = data_file(&git_dir, "reftable/tables.list")
+    {
+        reftable_head(processes, &git_dir, &tables)?
+    } else {
+        head_commit(&git_dir, &common_dir).ok_or(VcsError::NoRemote)?
     };
     normalize_remote(&remote, root)
         .map(|remote| (remote, commit))
         .ok_or(VcsError::InvalidRemote)
 }
 
-fn remote(processes: &dyn ProcessRunner, root: &Path) -> Result<Option<String>, CommandError> {
+// A linked worktree or submodule has a `.git` file naming its git directory.
+fn git_dir(root: &Path) -> Option<PathBuf> {
+    let marker = root.join(".git");
+    if fs::symlink_metadata(&marker).is_ok_and(|metadata| metadata.is_dir()) {
+        return Some(marker);
+    }
+    let target = data_file(root, ".git")?;
+    let git_dir = root.join(target.strip_prefix("gitdir:")?.trim());
+    git_dir.is_dir().then_some(git_dir)
+}
+
+// A linked worktree keeps its branches, packed refs and config in the main git directory.
+fn common_dir(git_dir: &Path) -> PathBuf {
+    data_file(git_dir, "commondir").map_or_else(
+        || git_dir.to_path_buf(),
+        |common| git_dir.join(common.trim()),
+    )
+}
+
+fn remote(processes: &dyn ProcessRunner, config: &Path) -> Result<Option<String>, CommandError> {
+    let Some(file) = config.to_str().filter(|_| config.is_file()) else {
+        return Ok(None);
+    };
+    // Started inside the checkout, git would load the repository's config to set itself up.
     let output = command(
         processes,
         "git",
-        &["config", "--get-regexp", r"remote\..*\.url"],
-        root,
+        &[
+            "config",
+            "--file",
+            file,
+            "--no-includes",
+            "--get-regexp",
+            r"remote\..*\.url",
+        ],
+        &outside_any_checkout(),
         ExitStatusPolicy::Ignore,
     )?;
     let lines = output.lines().collect::<Vec<_>>();
@@ -112,6 +148,113 @@ fn remote(processes: &dyn ProcessRunner, root: &Path) -> Result<Option<String>, 
         .and_then(|line| line.split_once(' '))
         .map(|(_, value)| value.trim().to_string())
         .filter(|value| !value.is_empty()))
+}
+
+// Any account can create /tmp/.git, so on Unix git starts in the root, which only root can write.
+// Windows gives each user a private temporary directory.
+#[cfg(unix)]
+fn outside_any_checkout() -> PathBuf {
+    PathBuf::from("/")
+}
+
+#[cfg(not(unix))]
+fn outside_any_checkout() -> PathBuf {
+    std::env::temp_dir()
+}
+
+fn head_commit(git_dir: &Path, common_dir: &Path) -> Option<String> {
+    let head = data_file(git_dir, "HEAD")?;
+    let Some(reference) = head.strip_prefix("ref:").map(str::trim) else {
+        return object_id(&head);
+    };
+    // A name that leaves refs/ would make the commit the first line of any file.
+    let valid = reference.starts_with("refs/")
+        && reference
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != ".." && !part.contains('\\'));
+    if !valid {
+        return None;
+    }
+    [git_dir, common_dir]
+        .iter()
+        .find_map(|directory| data_file(directory, reference))
+        .map_or_else(
+            || packed_ref(common_dir, reference),
+            |value| object_id(&value),
+        )
+}
+
+// A reftable repository keeps its refs in binary tables, which git reads only after loading the
+// repository's config. git therefore reads copies of the tables in a git directory whose config
+// pipdeptree writes. A linked worktree splits its refs across two stores and freezes without a
+// commit.
+fn reftable_head(
+    processes: &dyn ProcessRunner,
+    git_dir: &Path,
+    tables: &str,
+) -> Result<String, VcsError> {
+    let copy = || -> io::Result<TempDir> {
+        let sandbox = tempfile::tempdir()?;
+        let store = sandbox.path().join("reftable");
+        fs::create_dir(&store)?;
+        fs::create_dir(sandbox.path().join("objects"))?;
+        fs::create_dir(sandbox.path().join("refs"))?;
+        let source = fs::canonicalize(git_dir.join("reftable"))?;
+        let mut budget = MAX_TABLE_BYTES;
+        for name in tables.lines() {
+            let table = fs::canonicalize(source.join(name))?;
+            let size = fs::metadata(&table)?.len();
+            if table.parent() != Some(&*source) || !table.is_file() || size > budget {
+                return Err(io::ErrorKind::InvalidData.into());
+            }
+            budget -= size;
+            fs::copy(&table, store.join(name))?;
+        }
+        fs::write(store.join("tables.list"), tables)?;
+        fs::write(sandbox.path().join("HEAD"), "ref: refs/heads/.invalid\n")?;
+        fs::write(
+            sandbox.path().join("config"),
+            "[core]\n\trepositoryformatversion = 1\n[extensions]\n\trefStorage = reftable\n",
+        )?;
+        Ok(sandbox)
+    };
+    let sandbox = copy().map_err(|_| VcsError::NoRemote)?;
+    let directory = sandbox.path().to_str().ok_or(VcsError::NoRemote)?;
+    let commit = command(
+        processes,
+        "git",
+        &["--git-dir", directory, "rev-parse", "HEAD"],
+        &outside_any_checkout(),
+        ExitStatusPolicy::RequireSuccess,
+    )?;
+    object_id(&commit).ok_or(VcsError::NoRemote)
+}
+
+// Tables are copied whole, so a large one would only cost time and disk.
+const MAX_TABLE_BYTES: u64 = 1 << 26;
+
+fn packed_ref(common_dir: &Path, reference: &str) -> Option<String> {
+    data_file(common_dir, "packed-refs")?
+        .lines()
+        .filter_map(|line| line.split_once(' '))
+        .find(|(_, name)| *name == reference)
+        .and_then(|(id, _)| object_id(id))
+}
+
+fn object_id(value: &str) -> Option<String> {
+    let value = value.trim();
+    (matches!(value.len(), 40 | 64) && value.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .then(|| value.to_ascii_lowercase())
+}
+
+// git follows a link from HEAD or a ref to another file in the git directory, as
+// `core.preferSymlinkRefs` writes them, but one leading out of it would make the commit the first
+// line of any file.
+fn data_file(directory: &Path, name: &str) -> Option<String> {
+    let path = fs::canonicalize(directory.join(name)).ok()?;
+    (path.starts_with(fs::canonicalize(directory).ok()?) && path.is_file())
+        .then(|| read_bounded(&path).ok())
+        .flatten()
 }
 
 // The inspected repository's config chooses the remote, so classify it by syntax alone: probing the

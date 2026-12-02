@@ -780,3 +780,45 @@ def test_cli_freeze_editable_installs_with_pip(
     )
 
     assert (install.returncode, "Would install demo-1" in install.stdout) == (0, True), install.stderr
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [
+        pytest.param("[include]\n\tpath = {outside}\n", id="include"),
+        pytest.param("[core]\n\tworktree = {outside}\n", id="worktree"),
+    ],
+)
+def test_cli_freeze_output_does_not_depend_on_paths_a_git_config_names(
+    entry_point: Callable[[Sequence[str] | None], int | None],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    setting: str,
+) -> None:
+    outside: Final[Path] = tmp_path / "outside"
+    git_dir: Final[Path] = tmp_path / "project" / ".git"
+    (git_dir / "refs").mkdir(parents=True)
+    # Without an object store git does not take the directory for a repository and skips its config.
+    (git_dir / "objects").mkdir()
+    (git_dir / "HEAD").write_text("0123456789abcdef0123456789abcdef01234567\n", encoding="utf-8")
+    (git_dir / "config").write_text(
+        f'[core]\n\trepositoryformatversion = 0\n[remote "origin"]\n\turl = https://example.com/demo.git\n'
+        f"{setting.format(outside=outside.as_posix())}",
+        encoding="utf-8",
+    )
+    dist_info: Final[Path] = tmp_path / "site" / "demo-1.dist-info"
+    dist_info.mkdir(parents=True)
+    (dist_info / "METADATA").write_text("Metadata-Version: 2.1\nName: demo\nVersion: 1\n", encoding="utf-8")
+    (dist_info / "direct_url.json").write_text(
+        json.dumps({"url": git_dir.parent.as_uri(), "dir_info": {"editable": True}}), encoding="utf-8"
+    )
+    command: Final[list[str]] = ["--path", str(dist_info.parent), "--freeze"]
+    entry_point(command)
+    missing: Final[str] = capsys.readouterr().out
+    outside.mkdir()
+
+    entry_point(command)
+
+    assert (missing, capsys.readouterr().out) == (
+        "-e git+https://example.com/demo.git@0123456789abcdef0123456789abcdef01234567#egg=demo\n",
+    ) * 2
