@@ -162,16 +162,15 @@ fn metadata(options: &Options) -> Metadata {
     }
 }
 
-// The purl standard leaves only alphanumerics, `.-_~` and `:` unencoded in a version; the purl
-// crate keeps `+` and `!` as written, so local versions and epochs would lose the canonical form.
-const PURL_VERSION: &AsciiSet = &NON_ALPHANUMERIC
-    .remove(b'.')
-    .remove(b'-')
-    .remove(b'_')
-    .remove(b'~')
-    .remove(b':');
-
 fn package_purl(package: &Package) -> Result<Purl, Error> {
+    // The purl standard leaves only alphanumerics, `.-_~` and `:` unencoded in a version; the purl
+    // crate still keeps `+` and `!` (https://github.com/phylum-dev/purl/issues/31).
+    const PURL_VERSION: &AsciiSet = &NON_ALPHANUMERIC
+        .remove(b'.')
+        .remove(b'-')
+        .remove(b'_')
+        .remove(b'~')
+        .remove(b':');
     let purl = Purl::new("pypi", &package.key, "").map_err(|error| {
         Error::message(format!(
             "could not identify {} in SBOM: {error}",

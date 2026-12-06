@@ -285,7 +285,11 @@ fn renders_lock_versions_and_omits_unavailable_metadata() {
         "pkg:pypi/root-name@1"
     );
     assert!(component(&value, "Root.Name").get("licenses").is_none());
-    assert!(component(&value, "child").get("version").is_none());
+    let child = component(&value, "child");
+    assert_eq!(
+        (child.get("version"), &child["purl"]),
+        (None, &json!("pkg:pypi/child"))
+    );
     assert_eq!(
         value["compositions"],
         json!([{"aggregate": "unknown", "dependencies": ["pkg:pypi/missing"]}])
