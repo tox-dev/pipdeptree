@@ -237,7 +237,7 @@ matrix.overrides.implementations.pypy.platforms = [
   "linux_aarch64",
   "macos_x86_64",
   "macos_arm64",
-  "windows_amd64"
+  "windows_amd64",
 ]
 
 [tool.simplint]

@@ -184,7 +184,7 @@ commands_pre = [
     "{env_python}",
     "--group",
     "release-preview",
-    "pylock.toml"
+    "pylock.toml",
   ],
 ]
 commands = [ [ "python", "{tox_root}{/}tools{/}release.py", { replace = "posargs", extend = true } ] ]
