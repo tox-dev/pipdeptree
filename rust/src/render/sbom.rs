@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::str::FromStr;
 
 use cyclonedx_bom::models::component::Classification;
 use cyclonedx_bom::models::external_reference::{
@@ -11,6 +12,7 @@ use cyclonedx_bom::prelude::{
     Bom, Component, Components, DateTime, Metadata, NormalizedString, Purl, SpecVersion, Uri,
     Validate,
 };
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -161,12 +163,25 @@ fn metadata(options: &Options) -> Metadata {
 }
 
 fn package_purl(package: &Package) -> Result<Purl, Error> {
-    Purl::new("pypi", &package.key, &package.version).map_err(|error| {
+    // The purl standard leaves only alphanumerics, `.-_~` and `:` unencoded in a version; the purl
+    // crate still keeps `+` and `!` (https://github.com/phylum-dev/purl/issues/31).
+    const PURL_VERSION: &AsciiSet = &NON_ALPHANUMERIC
+        .remove(b'.')
+        .remove(b'-')
+        .remove(b'_')
+        .remove(b'~')
+        .remove(b':');
+    let purl = Purl::new("pypi", &package.key, "").map_err(|error| {
         Error::message(format!(
             "could not identify {} in SBOM: {error}",
             package.name
         ))
-    })
+    })?;
+    if package.version.is_empty() {
+        return Ok(purl);
+    }
+    let version = utf8_percent_encode(&package.version, PURL_VERSION);
+    Ok(Purl::from_str(&format!("{purl}@{version}")).expect("a purl parses from any string"))
 }
 
 fn metadata_values(package: &Package, field: &str) -> Vec<String> {

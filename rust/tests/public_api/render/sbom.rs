@@ -223,7 +223,7 @@ fn handles_cycles_and_duplicate_requirements() {
     );
     let value = read(&execute(&site, &["-o", "cyclonedx-json"]));
     let a = component(&value, "A_Name");
-    assert_eq!(a["purl"], "pkg:pypi/a-name@1+local");
+    assert_eq!(a["purl"], "pkg:pypi/a-name@1%2Blocal");
     assert!(a.get("description").is_none());
     assert_eq!(
         a["licenses"],
@@ -233,6 +233,38 @@ fn handles_cycles_and_duplicate_requirements() {
     assert_eq!(
         edges(&value, a["bom-ref"].as_str().unwrap()),
         json!(["pkg:pypi/b@2"])
+    );
+}
+
+#[test]
+fn percent_encodes_local_versions_and_epochs_in_purls() {
+    let site = PackageSite::new();
+    site.write(
+        "app-1.dist-info",
+        "Name: app\nVersion: 1\nRequires-Dist: torch\nRequires-Dist: legacy\n",
+    );
+    site.write(
+        "torch-2.5.1+cu121.dist-info",
+        "Name: torch\nVersion: 2.5.1+cu121\n",
+    );
+    site.write("legacy-1!2.0.dist-info", "Name: legacy\nVersion: 1!2.0\n");
+
+    let value = read(&execute(&site, &["-o", "cyclonedx-json"]));
+    let torch = component(&value, "torch");
+
+    assert_eq!(
+        (
+            &torch["version"],
+            &torch["purl"],
+            &component(&value, "legacy")["bom-ref"],
+            edges(&value, "pkg:pypi/app@1"),
+        ),
+        (
+            &json!("2.5.1+cu121"),
+            &json!("pkg:pypi/torch@2.5.1%2Bcu121"),
+            &json!("pkg:pypi/legacy@1%212.0"),
+            json!(["pkg:pypi/legacy@1%212.0", "pkg:pypi/torch@2.5.1%2Bcu121"]),
+        )
     );
 }
 
@@ -253,7 +285,11 @@ fn renders_lock_versions_and_omits_unavailable_metadata() {
         "pkg:pypi/root-name@1"
     );
     assert!(component(&value, "Root.Name").get("licenses").is_none());
-    assert!(component(&value, "child").get("version").is_none());
+    let child = component(&value, "child");
+    assert_eq!(
+        (child.get("version"), &child["purl"]),
+        (None, &json!("pkg:pypi/child"))
+    );
     assert_eq!(
         value["compositions"],
         json!([{"aggregate": "unknown", "dependencies": ["pkg:pypi/missing"]}])
