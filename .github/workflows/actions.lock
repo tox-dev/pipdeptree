@@ -7,7 +7,7 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'astral-sh/setup-uv@v10.4.0'
         - 'taiki-e/install-action@v2.90.11'
-        - 'tox-dev/github-workflows@6.8.9'
+        - 'tox-dev/github-workflows@6.9.0'
     '.github/workflows/codeql.yaml': []
     '.github/workflows/dist.yaml':
         - 'actions-rust-lang/setup-rust-toolchain@v2.0.1'
@@ -15,11 +15,11 @@ workflows:
         - 'actions/upload-artifact@v7.0.2'
         - 'astral-sh/setup-uv@v10.4.0'
         - 'pypa/cibuildwheel@v4.3.5'
-        - 'tox-dev/github-workflows@6.8.9'
+        - 'tox-dev/github-workflows@6.9.0'
     '.github/workflows/news.yaml':
         - 'actions/checkout@v7.0.1'
         - 'astral-sh/setup-uv@v10.4.0'
-        - 'tox-dev/github-workflows@6.8.9'
+        - 'tox-dev/github-workflows@6.9.0'
     '.github/workflows/prepare-release.yaml': []
     '.github/workflows/release.yaml':
         - 'actions/checkout@v7.0.1'
@@ -90,8 +90,8 @@ dependencies:
         commit: 'sha1-073e1fd0bc889c9aee68dbaaa927cde1b5653a83'
         owner_id: 43724913
         repo_id: 442947557
-    'tox-dev/github-workflows@6.8.9':
-        ref: '6.8.9'
-        commit: 'sha1-274e22ea0ef577fc2bd0d4b9a4ac0d96e21e049d'
+    'tox-dev/github-workflows@6.9.0':
+        ref: '6.9.0'
+        commit: 'sha1-b9f1edf8ded87a4b7cf02bf504b23b3deac0309f'
         owner_id: 20345659
         repo_id: 1426182029
