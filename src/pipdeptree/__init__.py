@@ -15,10 +15,9 @@ __lazy_modules__ = [
 ]
 
 import sys
-from dataclasses import dataclass
 from html import escape
 from math import inf
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from ._rust import format_flags, render_with_mermaid
 from ._rust import render as render_native
@@ -121,8 +120,7 @@ def _render_args(options: _RenderOptions) -> list[str]:  # ruff:ignore[non-empty
     return args
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)  # ruff:ignore[non-empty-init-module]  # Keep render at its import path.
-class _RenderOptions:
+class _RenderOptions(NamedTuple):  # ruff:ignore[non-empty-init-module]  # Keep render at its import path.
     packages: str | None
     exclude: str | None
     output_format: str

@@ -292,6 +292,39 @@ def test_cli_graphviz_binary_terminal(
     ) == (0, b"", True, warned, (str(image),))
 
 
+@pytest.mark.parametrize(
+    ("args", "expected"),
+    [
+        pytest.param([], "demo==1", id="tree"),
+        pytest.param(["--version"], __version__, id="version"),
+        pytest.param(["--graph-output", "png"], "Binary output file written to", id="graphviz-png"),
+    ],
+)
+def test_cli_ignores_optional_stdlib_module_on_path(tmp_path: Path, args: list[str], expected: str) -> None:
+    site = tmp_path / "site"
+    (site / "demo-1.dist-info").mkdir(parents=True)
+    (site / "demo-1.dist-info" / "METADATA").write_text("Name: demo\nVersion: 1\n")
+    for module in ("msvcrt", "org"):
+        (site / f"{module}.py").write_text("open(__file__ + '.ran', 'w').close()\nraise ModuleNotFoundError\n")
+    script = textwrap.dedent(f"""
+        import sys
+        sys.path.append({str(site)!r})
+        sys.stdout.isatty = lambda: True
+        from pipdeptree._runner import main
+        raise SystemExit(main(["--path", {str(site)!r}, *{args!r}]))
+    """)
+
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        check=True,
+        env={**os.environ, "BROWSER": "true", "NO_COLOR": "1", "TMPDIR": str(tmp_path)},
+    )
+
+    assert (expected in result.stdout + result.stderr, sorted(path.name for path in site.glob("*.ran"))) == (True, [])
+
+
 @pytest.fixture
 def browser(monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture) -> MockType:
     opener = mocker.create_autospec(webbrowser.open, return_value=True)

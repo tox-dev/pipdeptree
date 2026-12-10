@@ -3,7 +3,6 @@ from __future__ import annotations
 __lazy_modules__ = [
     "shutil",
     "tempfile",
-    "webbrowser",
     f"{__spec__.parent}._rust",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
 
@@ -11,7 +10,6 @@ import os
 import shutil
 import sys
 import tempfile
-import webbrowser
 from typing import TYPE_CHECKING, Final
 
 from ._rust import execute
@@ -109,8 +107,26 @@ def _write(stream: TextIO, value: bytes, *, graphviz_format: str | None) -> None
         temporary.write(value)
     sys.stderr.write(f"Binary output file written to: {temporary.name}\n")
     sys.stderr.write("Opening file with default application...\n")
-    if not webbrowser.open(temporary.name):
+    if not _open(temporary.name):
         sys.stderr.write("Could not open file with default application. Please open it manually.\n")
+
+
+def _open(path: str) -> bool:
+    # subprocess, which webbrowser imports, tries msvcrt to detect Windows, and sys.path holds the site-packages
+    # pipdeptree runs from. Import from the interpreter's own library alone, as the engine does for its query, so a
+    # top-level msvcrt.py installed there does not run; CPython keeps extension modules in lib-dynload, on Windows in
+    # DLLs beside the library.
+    caller_path = sys.path
+    library = os.path.dirname(os.__file__)  # ruff:ignore[os-path-dirname]  # pathlib probes for nt and _winapi.
+    sys.path = [
+        library,
+        os.path.join(library, "../DLLs" if sys.platform == "win32" else "lib-dynload"),  # ruff:ignore[os-path-join]  # As above.
+    ]
+    try:
+        import webbrowser  # ruff:ignore[import-outside-top-level]  # Only the image path needs it.
+    finally:
+        sys.path = caller_path
+    return webbrowser.open(path)
 
 
 __all__ = [
