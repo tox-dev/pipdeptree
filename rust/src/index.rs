@@ -37,9 +37,13 @@ struct Inputs {
     local_sources: Vec<LocalSource>,
     vcs_sources: Vec<VcsSource>,
     indexes: Option<Vec<Index>>,
-    parsed_files: HashSet<(PathBuf, PathBuf, bool)>,
+    parsed_files: HashSet<(RequirementsFile, bool)>,
     warnings: Vec<DiscoveryWarning>,
 }
+
+// A file's resolved path and the resolved directory it was reached through: a link to the file
+// from another directory gives its relative paths another base, so it is another file to read.
+type RequirementsFile = (PathBuf, PathBuf);
 
 #[derive(Clone, Debug, Serialize)]
 struct Index {
@@ -329,7 +333,7 @@ fn parse_requirements_file(
     path: &Path,
     constraint: bool,
     inputs: &mut Inputs,
-    stack: &mut Vec<PathBuf>,
+    stack: &mut Vec<RequirementsFile>,
 ) -> Result<(), Error> {
     // Each include recurses on the caller's thread, so a long chain of distinct files would
     // overflow its stack; hand-written layouts nest a few levels.
@@ -340,25 +344,23 @@ fn parse_requirements_file(
     let error = |error: std::io::Error| {
         Error::message(format!("requirements file {}: {error}", path.display()))
     };
-    let canonical = dunce::canonicalize(&path).map_err(error)?;
-    if stack.contains(&canonical) {
+    let mut location = Location {
+        file: &path,
+        line: 0,
+    };
+    let file = (
+        dunce::canonicalize(&path).map_err(error)?,
+        dunce::canonicalize(location.directory())?,
+    );
+    if stack.contains(&file) {
         return Err(Error::message(format!(
             "recursive requirements include: {}",
             path.display()
         )));
     }
-    let mut location = Location {
-        file: &path,
-        line: 0,
-    };
     // A repeated include adds the same entries, and a file reached along many include paths
-    // would otherwise be parsed once per path. A link to the file from another directory gives
-    // its relative paths another base, so that directory is part of the key.
-    let directory = dunce::canonicalize(location.directory())?;
-    if !inputs
-        .parsed_files
-        .insert((canonical.clone(), directory, constraint))
-    {
+    // would otherwise be parsed once per path.
+    if !inputs.parsed_files.insert((file.clone(), constraint)) {
         return Ok(());
     }
     if stack.len() == MAX_DEPTH {
@@ -367,7 +369,7 @@ fn parse_requirements_file(
             path.display()
         )));
     }
-    stack.push(canonical);
+    stack.push(file);
     let content = fs::read_to_string(&path).map_err(error)?;
     let mut logical = String::new();
     for (index, raw_line) in content.lines().enumerate() {
@@ -405,7 +407,7 @@ fn parse_requirements_line(
     location: Location<'_>,
     constraint: bool,
     inputs: &mut Inputs,
-    stack: &mut Vec<PathBuf>,
+    stack: &mut Vec<RequirementsFile>,
 ) -> Result<(), Error> {
     let base = location.directory();
     // pip treats -r inside a constraints file as another constraints file.

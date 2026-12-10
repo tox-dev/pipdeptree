@@ -1575,6 +1575,16 @@ fn locates_an_invalid_requirement_without_quoting_it(
     "-r current/loop.txt",
     "recursive requirements include: {dir}/current/loop.txt"
 )]
+#[case::recursive_through_two_spellings(
+    "requirements.txt",
+    "-r current/spelled.txt",
+    "recursive requirements include: {dir}/releases/r1/spelled.txt"
+)]
+#[case::link_reached_again_from_another_directory(
+    "d1/base.txt",
+    "",
+    "{dir}/d2/pins.txt:1: invalid requirement"
+)]
 #[case::local_source(
     "requirements.txt",
     "-e current",
@@ -1602,8 +1612,7 @@ fn follows_requirements_paths_through_links_as_written(
 ) {
     let directory = tempdir().unwrap();
     let root = directory.path();
-    let release = root.join("releases/r1");
-    for folder in [&release, &root.join("app"), &root.join("other")] {
+    for folder in ["releases/r1", "app", "other", "d1", "d2"].map(|folder| root.join(folder)) {
         fs::create_dir_all(folder).unwrap();
     }
     for (file, content) in [
@@ -1616,12 +1625,15 @@ fn follows_requirements_paths_through_links_as_written(
         ("releases/r1/base.txt", "-r pins.txt"),
         ("releases/r1/pins.txt", "MODE=release"),
         ("releases/r1/loop.txt", "-r loop.txt"),
+        ("releases/r1/spelled.txt", "-r ../releases/r1/spelled.txt"),
+        ("d1/pins.txt", "-r ../d2/base.txt"),
+        ("d2/pins.txt", "MODE=d2"),
         ("requirements.txt", requirements),
     ] {
         fs::write(root.join(file), format!("{content}\n")).unwrap();
     }
     std::os::unix::fs::symlink("releases/r1", root.join("current")).unwrap();
-    for folder in ["app", "other"] {
+    for folder in ["app", "other", "d1", "d2"] {
         std::os::unix::fs::symlink(
             "../releases/r1/base.txt",
             root.join(folder).join("base.txt"),
