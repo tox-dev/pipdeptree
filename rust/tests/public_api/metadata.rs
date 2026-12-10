@@ -1080,6 +1080,44 @@ fn ignores_oversized_legacy_editable_links() {
     );
 }
 
+#[rstest]
+#[cfg_attr(not(windows), case::at_bound(4096, true))]
+#[cfg_attr(not(windows), case::over_bound(4097, false))]
+#[cfg_attr(windows, case::past_posix_bound(4097, true))]
+#[cfg_attr(windows, case::over_bound(32_768, false))]
+fn bounds_legacy_editable_link_targets(#[case] length: usize, #[case] editable: bool) {
+    let site = PackageSite::new();
+    let metadata = site.path().join("demo-1.egg-info");
+    fs::create_dir(&metadata).unwrap();
+    fs::write(metadata.join("PKG-INFO"), "Name: demo\nVersion: 1\n").unwrap();
+    let base = site.path().display().to_string();
+    // The padding still names the site directory, so only the length cap tells the cases apart.
+    let padding = length - base.len();
+    let target = format!(
+        "{base}{}{}",
+        "/".repeat(padding % 2),
+        "/.".repeat(padding / 2)
+    );
+    site.write_file("demo.egg-link", &format!("{target}\n"));
+
+    let output = execute_in(&site, &["--freeze"]);
+    // Windows prints the editable target as a file URL, so the first line names the outcome.
+    let expected = if editable {
+        "# Editable install with no version control (demo==1)"
+    } else {
+        "demo==1"
+    };
+
+    assert_eq!(
+        (
+            output.code,
+            stdout(&output).lines().next(),
+            output.stderr.as_str()
+        ),
+        (0, Some(expected), "")
+    );
+}
+
 #[test]
 fn freezes_legacy_editable_targets_with_spaces_as_file_urls() {
     let site = PackageSite::new();

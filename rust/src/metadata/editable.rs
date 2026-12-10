@@ -3,6 +3,19 @@ use std::path::{Path, PathBuf};
 
 use super::read_bounded;
 
+// Discovery keeps every link's first line until all packages are matched, and hard links give one
+// long line many names. `setup.py develop` writes a directory path there, so a line no path can
+// match is dropped: Linux caps a path at 4096 bytes, Windows long paths at 32,767 UTF-16 units.
+#[cfg(not(windows))]
+const fn within_path_limit(target: &str) -> bool {
+    target.len() <= 4096
+}
+
+#[cfg(windows)]
+fn within_path_limit(target: &str) -> bool {
+    target.encode_utf16().nth(32_767).is_none()
+}
+
 pub(super) fn file_url_to_path(value: &str) -> Option<PathBuf> {
     let url = url::Url::parse(value).ok()?;
     (url.scheme() == "file").then_some(())?;
@@ -22,6 +35,7 @@ impl EggLinks {
                 .ok()?
                 .lines()
                 .next()
+                .filter(|target| within_path_limit(target))
                 .map(|target| (name.to_string_lossy(), PathBuf::from(target)))
         }) else {
             return;
