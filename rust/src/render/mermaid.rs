@@ -7,7 +7,7 @@ use crate::options::Options;
 use super::shared::edge_label;
 use super::text::node_suffix_parts;
 
-const RESERVED_IDS: [&str; 20] = [
+const RESERVED_IDS: [&str; 21] = [
     "C4Component",
     "C4Container",
     "C4Deployment",
@@ -22,12 +22,25 @@ const RESERVED_IDS: [&str; 20] = [
     "click",
     "end",
     "flowchart",
-    "flowchart-v2",
     "graph",
+    "href",
     "interpolate",
     "linkStyle",
     "style",
     "subgraph",
+    "swimlane-beta",
+];
+
+// Mermaid's lexer reads these as keywords whenever a non-word character such as `-` follows them.
+const KEYWORDS: [&str; 8] = [
+    "class",
+    "end",
+    "flowchart",
+    "graph",
+    "interpolate",
+    "style",
+    "subgraph",
+    "swimlane-beta",
 ];
 
 pub(super) fn render(graph: &Graph, options: &Options) -> String {
@@ -105,6 +118,7 @@ fn mermaid_id(key: &str, ids: &mut HashMap<String, String>) -> String {
         && key
             .bytes()
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        && !starts_with_keyword(key)
     {
         key.to_string()
     } else {
@@ -121,6 +135,17 @@ fn mermaid_id(key: &str, ids: &mut HashMap<String, String>) -> String {
     }
     ids.insert(key.to_string(), value.clone());
     value
+}
+
+// A `_` suffix keeps a reserved word inside one id, but cannot help `class-resolver`, where the
+// keyword ends at the `-`, or `0end`, where the leading digits are a token of their own.
+fn starts_with_keyword(key: &str) -> bool {
+    let rest = key.trim_start_matches(|character: char| character.is_ascii_digit());
+    (rest.len() < key.len() && RESERVED_IDS.contains(&rest))
+        || KEYWORDS.iter().any(|keyword| {
+            rest.strip_prefix(keyword)
+                .is_some_and(|tail| tail.starts_with('-'))
+        })
 }
 
 // Labels are HTML joined with `<br/>`: `"` ends the label, `#` starts an entity code, a leading

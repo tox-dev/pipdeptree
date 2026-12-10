@@ -259,7 +259,7 @@ mermaid
 characters in node labels appear as `entity codes
 <https://mermaid.js.org/syntax/flowchart.html#entity-codes-to-escape-characters>`_ such as ``#34;``. A package whose
 name is empty or holds characters other than ASCII letters, digits, ``-``, ``_`` and ``.`` gets a ``package_<n>`` node
-id:
+id, and so does one that Mermaid would read as starting with a keyword, such as ``class-resolver`` or ``0end``:
 
 .. code-block:: console
 
