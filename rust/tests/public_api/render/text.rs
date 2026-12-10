@@ -331,6 +331,41 @@ fn lists_what_an_extra_adds_below_its_own_package_in_rich() {
     assert!(text(&output).contains("cffi"), "{}", text(&output));
 }
 
+// Each extra of core requests the next one, and only the last selects leaf, so listing what the
+// extras add nests one level per extra.
+#[test]
+fn nests_a_chain_of_extras_one_level_per_extra() {
+    let site = super::PackageSite::new();
+    write_requiring(&site, "app", &["core[e1]"]);
+    site.write(
+        "core-1.dist-info",
+        concat!(
+            "Name: core\n",
+            "Version: 1\n",
+            "Provides-Extra: e1\n",
+            "Provides-Extra: e2\n",
+            "Provides-Extra: e3\n",
+            "Requires-Dist: core[e2]; extra == 'e1'\n",
+            "Requires-Dist: core[e3]; extra == 'e2'\n",
+            "Requires-Dist: leaf; extra == 'e3'\n",
+        ),
+    );
+    write_requiring(&site, "leaf", &[] as &[&str]);
+
+    let output = execute(&site, &["--encoding", "ascii"]);
+
+    assert_eq!(
+        text(&output),
+        concat!(
+            "app==1\n",
+            "  - core [required: Any, installed: 1]\n",
+            "    - core [required: Any, installed: 1, extra: e1]\n",
+            "      - core [required: Any, installed: 1, extra: e2]\n",
+            "        - leaf [required: Any, installed: 1, extra: e3]\n",
+        )
+    );
+}
+
 // a requires b and z, b requires c, c requires a, and z requires a: with three levels the line
 // c -> a is the last one shown, and the walk must still know a is above z -> a.
 #[rstest]
