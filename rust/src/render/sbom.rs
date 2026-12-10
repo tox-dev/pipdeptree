@@ -15,6 +15,7 @@ use cyclonedx_bom::prelude::{
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Serialize;
 use serde_json::Value;
+use url::Position;
 
 use crate::Error;
 use crate::graph::{Dependency, Graph};
@@ -306,13 +307,55 @@ fn add_reference(
     let Ok(url) = url::Url::parse(url) else {
         return;
     };
-    let mut reference = ExternalReference::new(kind, Uri::new(url.as_str()));
+    let Ok(uri) = Uri::try_from(to_rfc3986(&url)) else {
+        return;
+    };
+    let mut reference = ExternalReference::new(kind, uri);
     reference.comment = Some(comment);
     // One METADATA file can hold hundreds of thousands of these headers, so a set finds the
     // repeats: scanning the list for each header is quadratic in their count.
     if seen.insert(reference.clone()) {
         references.push(reference);
     }
+}
+
+fn to_rfc3986(url: &url::Url) -> String {
+    // Browsers open links with these characters outside the host and the WHATWG parser keeps them
+    // raw, but RFC 3986, which CycloneDX validates against, allows them only percent-encoded. The
+    // host is left alone so IPv6 literals keep their brackets.
+    const OUTSIDE_HOST: &AsciiSet = &AsciiSet::EMPTY
+        .add(b'|')
+        .add(b'[')
+        .add(b']')
+        .add(b'^')
+        .add(b'{')
+        .add(b'}')
+        .add(b'`')
+        .add(b'\\');
+    const FRAGMENT: &AsciiSet = &OUTSIDE_HOST.add(b'#');
+    let mut rest = utf8_percent_encode(
+        &url[Position::AfterPort..Position::AfterQuery],
+        OUTSIDE_HOST,
+    )
+    .to_string();
+    if let Some(fragment) = url.fragment() {
+        rest.push('#');
+        rest.extend(utf8_percent_encode(fragment, FRAGMENT));
+    }
+    // A `%` that starts no escape, as in `100%`, is a literal percent sign to a browser.
+    let mut uri = String::from(&url[..Position::AfterPort]);
+    for (index, character) in rest.char_indices() {
+        let escape = rest
+            .as_bytes()
+            .get(index + 1..index + 3)
+            .is_some_and(|digits| digits.iter().all(u8::is_ascii_hexdigit));
+        if character == '%' && !escape {
+            uri.push_str("%25");
+        } else {
+            uri.push(character);
+        }
+    }
+    uri
 }
 
 fn reference_type(label: &str) -> ExternalReferenceType {

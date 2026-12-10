@@ -417,6 +417,52 @@ fn renders_external_references_from_installed_metadata() {
     );
 }
 
+#[rstest]
+#[case::pipe_in_path("https://example.org/a|b", Some("https://example.org/a%7Cb"))]
+#[case::bracketed_path(
+    "https://example.org/wiki/[Main]",
+    Some("https://example.org/wiki/%5BMain%5D")
+)]
+#[case::bracketed_query(
+    "https://example.org/search?filter[x]=1",
+    Some("https://example.org/search?filter%5Bx%5D=1")
+)]
+#[case::pipe_in_query("https://example.org/?q=a|b", Some("https://example.org/?q=a%7Cb"))]
+#[case::braces_in_query(
+    "https://example.org/?q={x}^`",
+    Some("https://example.org/?q=%7Bx%7D%5E%60")
+)]
+#[case::second_hash_in_fragment(
+    "https://example.org/#a#b[c]",
+    Some("https://example.org/#a%23b%5Bc%5D")
+)]
+#[case::ipv6_host("https://[::1]:8080/p[1]", Some("https://[::1]:8080/p%5B1%5D"))]
+#[case::backslash_in_query("https://example.org/?a\\b", Some("https://example.org/?a%5Cb"))]
+#[case::backslash_in_fragment("https://example.org/#a\\b", Some("https://example.org/#a%5Cb"))]
+#[case::backslash_in_non_special_path("foo://h/a\\b", Some("foo://h/a%5Cb"))]
+#[case::stray_percent_in_path("https://example.org/100%", Some("https://example.org/100%25"))]
+#[case::stray_percent_in_query(
+    "https://example.org/?q=100%",
+    Some("https://example.org/?q=100%25")
+)]
+#[case::stray_percent_before_non_hex("https://example.org/%zz", Some("https://example.org/%25zz"))]
+#[case::valid_escape_kept("https://example.org/a%7Cb%2f", Some("https://example.org/a%7Cb%2f"))]
+#[case::opaque_text("see: the docs", None)]
+#[case::quoted_opaque_text("x:not a \"uri\" <at all>", None)]
+#[case::ipv6_zone_id("http://[fe80::1%25eth0]/", None)]
+fn repairs_or_drops_external_reference_urls(#[case] url: &str, #[case] expected: Option<&str>) {
+    let site = PackageSite::new();
+    site.write(
+        "demo-1.dist-info",
+        &format!("Name: demo\nVersion: 1\nHome-page: {url}\n"),
+    );
+    let value = read(&execute(&site, &["-o", "cyclonedx-json"]));
+    assert_eq!(
+        component(&value, "demo")["externalReferences"][0]["url"].as_str(),
+        expected
+    );
+}
+
 // Looking for a repeat by scanning the references collected so far costs the square of a
 // package's URL headers; the count keeps that several times over the budget in an optimized
 // build too.
