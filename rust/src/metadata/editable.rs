@@ -4,8 +4,9 @@ use std::path::{Path, PathBuf};
 use super::read_bounded;
 
 // Discovery keeps every link's first line until all packages are matched, and hard links give one
-// long line many names; `setup.py develop` writes a directory path there, which Linux caps at 4096.
-const MAX_TARGET_LENGTH: usize = 4096;
+// long line many names. `setup.py develop` writes a directory path there: Linux caps it at 4096
+// bytes, Windows long paths at 32,767 UTF-16 units, each at most 3 bytes in UTF-8.
+const MAX_TARGET_LENGTH: usize = if cfg!(windows) { 32_767 * 3 } else { 4096 };
 
 pub(super) fn file_url_to_path(value: &str) -> Option<PathBuf> {
     let url = url::Url::parse(value).ok()?;

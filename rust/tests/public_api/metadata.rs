@@ -1080,23 +1080,36 @@ fn ignores_oversized_legacy_editable_links() {
     );
 }
 
-#[test]
-fn ignores_legacy_editable_links_with_overlong_targets() {
+// No Windows path reaches the UTF-8 worst case of its limit, so a line at that bound never resolves.
+#[rstest]
+#[cfg_attr(not(windows), case::at_bound(0, true))]
+#[case::over_bound(1, false)]
+fn bounds_legacy_editable_link_targets(#[case] excess: usize, #[case] editable: bool) {
     let site = PackageSite::new();
     let metadata = site.path().join("demo-1.egg-info");
     fs::create_dir(&metadata).unwrap();
     fs::write(metadata.join("PKG-INFO"), "Name: demo\nVersion: 1\n").unwrap();
-    // The padding still names the site directory, so only the length cap rejects the link.
-    site.write_file(
-        "demo.egg-link",
-        &format!("{}{}\n", site.path().display(), "/.".repeat(2048)),
+    let bound = if cfg!(windows) { 32_767 * 3 } else { 4096 };
+    let base = site.path().display().to_string();
+    // The padding still names the site directory, so only the length cap tells the cases apart.
+    let padding = bound + excess - base.len();
+    let target = format!(
+        "{base}{}{}",
+        "/".repeat(padding % 2),
+        "/.".repeat(padding / 2)
     );
+    site.write_file("demo.egg-link", &format!("{target}\n"));
 
     let output = execute_in(&site, &["--freeze"]);
+    let expected = if editable {
+        format!("# Editable install with no version control (demo==1)\n-e {target}\n")
+    } else {
+        "demo==1\n".to_string()
+    };
 
     assert_eq!(
         (output.code, stdout(&output), output.stderr.as_str()),
-        (0, "demo==1\n", "")
+        (0, expected.as_str(), "")
     );
 }
 
