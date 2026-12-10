@@ -153,6 +153,21 @@ fn renders_summary_licenses_with_unterminated_escapes(
     "MIT\u{ff09}\u{ff1a} 5\u{ff0c} \u{ff08}GPL",
     "\"(MIT\u{ff09}\u{ff1a} 5\u{ff0c} \u{ff08}GPL)\": 1"
 )]
+#[case::entry_start_only("MIT, (Apache-2.0)", r#""(MIT, (Apache-2.0))": 1"#)]
+#[case::colon_after_parenthesis_only(
+    "MIT (see LICENSE): https://example.org",
+    r#""(MIT (see LICENSE): https://example.org)": 1"#
+)]
+#[case::unclosed_parenthesis("MIT (GPL", r#""(MIT (GPL)": 1"#)]
+#[case::unopened_parenthesis("MIT) GPL", r#""(MIT) GPL)": 1"#)]
+#[case::lisu_marks("MIT)\u{a4fd} 5\u{a4f9} (GPL", "\"(MIT)\u{a4fd} 5\u{a4f9} (GPL)\": 1")]
+#[case::line_separator(
+    "MIT\u{2028}copyleft licenses\u{a4fd} no",
+    "\"(MIT\u{2028}copyleft licenses\u{a4fd} no)\": 1"
+)]
+#[case::ideographic_space("MIT\u{3000}GPL", "\"(MIT\u{3000}GPL)\": 1")]
+#[case::non_ascii_comma("Café, MIT", r#""(Café, MIT)": 1"#)]
+#[case::balanced_version("Apache (2.0)", "(Apache (2.0)): 1")]
 #[case::non_ascii_name("Café License 2.0", "(Café License 2.0): 1")]
 #[case::combining_mark("Cafe\u{301} License", "(Cafe\u{301} License): 1")]
 fn keeps_summary_license_text_in_one_entry(

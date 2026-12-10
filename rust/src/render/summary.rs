@@ -307,20 +307,33 @@ fn license_text(licenses: &BTreeMap<String, usize>) -> String {
 }
 
 // Entries read `(license): count` joined by `, `; license text that spells either separator would
-// read as extra entries, so it prints as its JSON summary key instead. Full-width and other
-// look-alike marks can spell them too, and std has no Unicode punctuation category, so non-ASCII
-// text counts as suspect once it holds a comma, a colon or any visible non-ASCII mark.
+// read as extra entries, so it prints as its JSON summary key instead. Look-alike letters such as
+// Lisu tone marks pass any character-class test, so text whose own parentheses do not pair up is
+// suspect too, as is whitespace other than a plain space, which can fake a line break. Full-width
+// and other look-alike marks can spell separators without ASCII ones, and std has no Unicode
+// punctuation category, so non-ASCII text counts as suspect once it holds a comma, a colon or any
+// visible non-ASCII mark.
 fn spells_entries(license: &str) -> bool {
     license.contains(", (")
         || license
             .find(')')
             .is_some_and(|end| license[end..].contains(':'))
+        || license[1..license.len() - 1]
+            .chars()
+            .try_fold(0_usize, |depth, char| match char {
+                '(' => Some(depth + 1),
+                ')' => depth.checked_sub(1),
+                _ => Some(depth),
+            })
+            != Some(0)
+        || license
+            .chars()
+            .any(|char| char.is_whitespace() && char != ' ')
         || (!license.is_ascii()
             && license.chars().any(|char| {
                 matches!(char, ',' | ':')
                     || !(char.is_ascii()
                         || char.is_alphanumeric()
-                        || char.is_whitespace()
                         || display_width(char.encode_utf8(&mut [0; 4])) == 0)
             }))
 }
