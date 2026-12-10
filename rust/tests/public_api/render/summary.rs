@@ -130,6 +130,33 @@ fn renders_summary_licenses_with_unterminated_escapes(
 }
 
 #[rstest]
+#[case::counts(
+    "AGPL-3.0-only): 12, (Apache-2.0): 30, (MIT",
+    r#""(AGPL-3.0-only): 12, (Apache-2.0): 30, (MIT)": 1"#
+)]
+#[case::spaced_colon("GPL-3.0-only) : 12, (MIT", r#""(GPL-3.0-only) : 12, (MIT)": 1"#)]
+#[case::entry_start("MIT: 12, (Apache-2.0", r#""(MIT: 12, (Apache-2.0)": 1"#)]
+#[case::quotes(r#"MIT"): 2, ("GPL"#, r#""(MIT\"): 2, (\"GPL)": 1"#)]
+#[case::backslash(r"MIT\): 2, (GPL", r#""(MIT\\): 2, (GPL)": 1"#)]
+#[case::nested_parentheses(
+    "MIT OR (Apache-2.0 AND BSD-3-Clause)",
+    "(MIT OR (Apache-2.0 AND BSD-3-Clause)): 1"
+)]
+#[case::inner_parentheses("GPL v3 (GPLv3+)", "(GPL v3 (GPLv3+)): 1")]
+#[case::colon_before_parenthesis("LicenseRef-see: LICENSE", "(LicenseRef-see: LICENSE): 1")]
+fn keeps_summary_license_text_in_one_entry(#[case] license: &str, #[case] expected: &str) {
+    let output = execute(&licensed_site(license), &["--summary"]);
+
+    assert_eq!(
+        text(&output)
+            .lines()
+            .find_map(|line| line.strip_prefix("licenses:"))
+            .map(str::trim),
+        Some(expected)
+    );
+}
+
+#[rstest]
 fn aligns_unicode_summary_borders(
     #[with("许可证许可证许可证许可证许可证")] licensed_site: PackageSite,
 ) {

@@ -295,7 +295,19 @@ fn license_text(licenses: &BTreeMap<String, usize>) -> String {
     }
     licenses
         .iter()
-        .map(|(license, count)| format!("{license}: {count}"))
+        .map(|(license, count)| {
+            // Entries read `(license): count` joined by `, `; license text that spells either
+            // separator would read as extra entries, so it prints as its JSON summary key instead.
+            if license.contains(", (")
+                || license
+                    .find(')')
+                    .is_some_and(|end| license[end..].contains(':'))
+            {
+                format!("{}: {count}", json!(license))
+            } else {
+                format!("{license}: {count}")
+            }
+        })
         .collect::<Vec<_>>()
         .join(", ")
 }
