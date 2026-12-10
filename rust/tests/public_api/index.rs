@@ -1548,6 +1548,76 @@ fn locates_an_invalid_requirement_without_quoting_it(
     );
 }
 
+#[cfg(unix)]
+#[rstest]
+#[case::linked_directory("-r current/shop.env", "{dir}/current/shop.env:1: invalid requirement")]
+#[case::linked_file_include("-r app/base.txt", "{dir}/app/pins.txt:1: invalid requirement")]
+#[case::linked_file_in_two_directories(
+    "-r other/base.txt\n-r app/base.txt",
+    "{dir}/app/pins.txt:1: invalid requirement"
+)]
+#[case::parent_after_link("-r current/../shop.env", "{dir}/shop.env:1: invalid requirement")]
+#[case::recursive(
+    "-r current/loop.txt",
+    "recursive requirements include: {dir}/current/loop.txt"
+)]
+#[case::local_source(
+    "-e current",
+    "editable/local source must be a directory with a pyproject.toml: {dir}/current"
+)]
+#[case::local_source_parent_after_link(
+    "-e current/..",
+    "cannot determine package name for editable/local source {dir}: its pyproject.toml has no [project].name"
+)]
+fn follows_requirements_paths_through_links_as_written(
+    #[case] requirements: &str,
+    #[case] expected: &str,
+) {
+    let directory = tempdir().unwrap();
+    let root = directory.path();
+    let release = root.join("releases/r1");
+    for folder in [&release, &root.join("app"), &root.join("other")] {
+        fs::create_dir_all(folder).unwrap();
+    }
+    for (file, content) in [
+        ("shop.env", "MODE=root"),
+        ("pyproject.toml", "[project]"),
+        ("app/pins.txt", "MODE=app"),
+        ("other/pins.txt", "parent"),
+        ("releases/shop.env", "MODE=releases"),
+        ("releases/r1/shop.env", "MODE=release"),
+        ("releases/r1/base.txt", "-r pins.txt"),
+        ("releases/r1/pins.txt", "MODE=release"),
+        ("releases/r1/loop.txt", "-r loop.txt"),
+        ("requirements.txt", requirements),
+    ] {
+        fs::write(root.join(file), format!("{content}\n")).unwrap();
+    }
+    std::os::unix::fs::symlink("releases/r1", root.join("current")).unwrap();
+    for folder in ["app", "other"] {
+        std::os::unix::fs::symlink(
+            "../releases/r1/base.txt",
+            root.join(folder).join("base.txt"),
+        )
+        .unwrap();
+    }
+
+    let output = resolved_output(&[
+        "from-index",
+        "--requirements",
+        root.join("requirements.txt").to_str().unwrap(),
+    ]);
+
+    assert_eq!(
+        (output.code, output.stdout.is_empty(), output.stderr),
+        (
+            1,
+            true,
+            format!("{}\n", expected.replace("{dir}", root.to_str().unwrap()))
+        )
+    );
+}
+
 #[rstest]
 #[case::length("z", 4085, "")]
 #[case::whitespace_run(" ", 33, "y")]

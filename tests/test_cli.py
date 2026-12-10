@@ -567,7 +567,7 @@ def test_cli_index_requirements_error_names_plain_path(
 
     code: Final[int | None] = entry_point(["from-index", "--requirements", "requirements.txt"])
 
-    assert (code, capsys.readouterr().err) == (1, expected.format(path=requirements.resolve()))
+    assert (code, capsys.readouterr().err) == (1, expected.format(path=requirements))
 
 
 @pytest.mark.parametrize(
@@ -632,7 +632,7 @@ def test_cli_index_rejects_url_where_path_is_expected(
 
     code: Final[int | None] = entry_point(["from-index", *source])
 
-    assert (code, capsys.readouterr().err) == (1, expected.format(path=requirements.resolve()))
+    assert (code, capsys.readouterr().err) == (1, expected.format(path=requirements))
 
 
 def test_module_entrypoint(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
