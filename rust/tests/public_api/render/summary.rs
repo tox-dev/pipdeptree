@@ -412,6 +412,23 @@ fn renders_empty_summary() {
     );
 }
 
+#[test]
+fn includes_compatible_release_requires_python_floors() {
+    let site = PackageSite::new();
+    site.write(
+        "compatible-1.dist-info",
+        "Name: compatible\nVersion: 1\nRequires-Python: ~=3.13\n",
+    );
+    site.write(
+        "floor-1.dist-info",
+        "Name: floor\nVersion: 1\nRequires-Python: >=3.10\n",
+    );
+    let output = execute(&site, &["--summary", "--output", "json"]);
+    let value: Value = serde_json::from_slice(&output.stdout).unwrap();
+
+    assert_eq!(value["min_requires_python"], "3.13");
+}
+
 #[rstest]
 #[case::invalid("invalid".to_string())]
 #[case::oversized(format!(">=9{}", ".0".repeat(2048)))]
