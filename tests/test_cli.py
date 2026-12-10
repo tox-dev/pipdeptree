@@ -305,7 +305,9 @@ def test_cli_ignores_optional_stdlib_module_on_path(tmp_path: Path, args: list[s
     site = tmp_path / "site"
     (site / "demo-1.dist-info").mkdir(parents=True)
     (site / "demo-1.dist-info" / "METADATA").write_text("Name: demo\nVersion: 1\n")
-    for module in ("msvcrt", "org"):
+    # sysconfig's name for its build data module; PyPy ships it only as _sysconfigdata.
+    multiarch = getattr(sys.implementation, "_multiarch", "")
+    for module in ("msvcrt", "org", f"_sysconfigdata_{getattr(sys, 'abiflags', '')}_{sys.platform}_{multiarch}"):
         (site / f"{module}.py").write_text("open(__file__ + '.ran', 'w').close()\nraise ModuleNotFoundError\n")
     # webbrowser copies a known browser named by path in BROWSER when open() runs, which on 3.11 imports copy.
     firefox = tmp_path / "bin" / "firefox"
@@ -338,34 +340,41 @@ def test_cli_ignores_optional_stdlib_module_on_path(tmp_path: Path, args: list[s
     assert (expected in result.stdout + result.stderr, sorted(path.name for path in site.glob("*.ran"))) == (True, [])
 
 
+def _missing_config_data(_name: str) -> str:
+    raise ModuleNotFoundError
+
+
 @pytest.mark.parametrize(
-    ("stdlib_name", "located"),
-    [pytest.param("", True, id="library"), pytest.param("missing", False, id="caller-path")],
+    ("os_file", "get_config_var", "expected"),
+    [
+        pytest.param("lib/os.py", lambda _name: "lib-dynload", ["lib", "lib-dynload"], id="library"),
+        pytest.param("lib/os.py", lambda _name: "missing", ["lib"], id="no-extension-directory"),
+        pytest.param("missing/os.py", lambda _name: "lib-dynload", ["caller"], id="no-library"),
+        pytest.param("lib/os.py", _missing_config_data, ["caller"], id="no-config-data"),
+    ],
 )
 def test_cli_graphviz_opens_with_library_path(
     entry_point: Callable[[Sequence[str] | None], int | None],
     package_path: Path,
-    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    stdlib_name: str,
-    *,
-    located: bool,
+    os_file: str,
+    get_config_var: Callable[[str], str],
+    expected: list[str],
 ) -> None:
-    caller_path = sys.path
-    stdlib = str(tmp_path / stdlib_name)
-    monkeypatch.setattr(sysconfig, "get_path", lambda _name: stdlib)
+    for directory in ("lib", "lib-dynload"):
+        (package_path / directory).mkdir()
+    monkeypatch.chdir(package_path)
+    monkeypatch.setattr(os, "__file__", os_file)
+    monkeypatch.setattr(sysconfig, "get_config_var", get_config_var)
+    monkeypatch.setattr(sys, "path", ["caller", *sys.path])
     opened_with: list[list[str]] = []
     monkeypatch.setattr(webbrowser, "open", lambda _url: opened_with.append(sys.path) or True)
-    monkeypatch.setattr(tempfile, "NamedTemporaryFile", partial(tempfile.NamedTemporaryFile, dir=tmp_path))
+    monkeypatch.setattr(tempfile, "NamedTemporaryFile", partial(tempfile.NamedTemporaryFile, dir=package_path))
     monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
 
     entry_point(["--path", str(package_path), "--graph-output", "png"])
 
-    assert (opened_with[0] is caller_path, opened_with[0][0] == stdlib, sys.path is caller_path) == (
-        not located,
-        located,
-        True,
-    )
+    assert (opened_with[0][: len(expected)], sys.path[0]) == (expected, "caller")
 
 
 @pytest.fixture

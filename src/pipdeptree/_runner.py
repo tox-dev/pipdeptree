@@ -117,13 +117,20 @@ def _open(path: str) -> bool:
     # webbrowser looks up modules that only some platforms have: subprocess tries msvcrt on import, and on Python 3.11
     # open() copies a browser through copy, which tries org.python.core. sys.path holds the site-packages pipdeptree
     # runs from, so until open() returns resolve imports from the interpreter's own library alone, as the engine does
-    # for its query. CPython on Windows reports no DESTSHARED and keeps extension modules in DLLs; PyPy builds them in
-    # and has neither. A build without the library as a directory, such as a frozen one, keeps the caller's path.
+    # for its query. A build without the library as a directory, such as a frozen one, keeps the caller's path.
     caller_path = sys.path
-    stdlib = sysconfig.get_path("stdlib")
-    extensions = sysconfig.get_config_var("DESTSHARED") or f"{sys.base_exec_prefix}{os.sep}DLLs"
-    if stdlib in (library := list(filter(os.path.isdir, (stdlib, extensions)))):
-        sys.path = library
+    # sysconfig loads a _sysconfigdata module that PyPy lacks under its platform name, so ask it for the extension
+    # module directory only once the path holds the library alone. CPython on Windows reports no DESTSHARED and keeps
+    # extension modules in DLLs; PyPy builds them in and has neither.
+    try:
+        stdlib = os.path.dirname(os.__file__)  # ruff:ignore[os-path-dirname]  # pathlib probes for nt and _winapi.
+        sys.path = [stdlib]
+        extensions = sysconfig.get_config_var("DESTSHARED") or f"{sys.base_exec_prefix}{os.sep}DLLs"
+    except (AttributeError, ImportError):
+        sys.path = caller_path
+    else:
+        library = list(filter(os.path.isdir, (stdlib, extensions)))
+        sys.path = library if stdlib in library else caller_path
     try:
         import webbrowser  # ruff:ignore[import-outside-top-level]  # Only the image path needs it.
 
