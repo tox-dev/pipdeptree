@@ -1,6 +1,6 @@
 use super::{
-    PackageSite, crossed_cycle_site, execute, layered_site, lock_file, path, render_site, text,
-    write_requiring,
+    PackageSite, crossed_cycle_site, excluded_extra_site, execute, layered_site, lock_file, path,
+    render_site, self_extra_site, text, write_requiring,
 };
 use rstest::rstest;
 use serde_json::{Value, json};
@@ -231,5 +231,48 @@ fn marks_repeated_json_tree_subtrees() {
             &repeated["dependencies"]
         ),
         (&json!("y"), &json!(true), &json!([]))
+    );
+}
+
+#[test]
+fn lists_what_an_extra_adds_below_its_own_package_in_json_tree() {
+    let site = self_extra_site();
+    let output = execute(&site, &["--json-tree"]);
+    let value: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let extra = &value[0]["dependencies"][0]["dependencies"][0];
+
+    assert_eq!(
+        (
+            &extra["key"],
+            &extra["dependencies"][0]["key"],
+            &extra["dependencies"][0]["dependencies"][0]["key"],
+            &extra["dependencies"][1]["key"],
+            &extra["dependencies"][1]["repeated"],
+        ),
+        (
+            &json!("helper"),
+            &json!("cryptography"),
+            &json!("cffi"),
+            &json!("helper"),
+            &json!(true)
+        )
+    );
+}
+
+#[test]
+fn closes_a_reverse_json_tree_cycle_through_a_package_without_dependents() {
+    let site = excluded_extra_site();
+    let output = execute(&site, &["--json-tree", "--reverse", "--exclude", "hid"]);
+    let value: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let closing = &value[1]["dependencies"][0]["dependencies"][1]["dependencies"][0];
+
+    assert_eq!(
+        (
+            &value[1]["key"],
+            &closing["key"],
+            &closing["repeated"],
+            &closing["dependencies"]
+        ),
+        (&json!("p"), &json!("p"), &json!(true), &json!([]))
     );
 }

@@ -84,6 +84,46 @@ fn crossed_cycle_site() -> PackageSite {
     site
 }
 
+// web requires helper, whose only requirement is helper[x], and only extra x selects
+// cryptography, so the line for helper[x] below helper is the one that can list it.
+fn self_extra_site() -> PackageSite {
+    let site = PackageSite::new();
+    write_requiring(&site, "web", &["helper"]);
+    site.write(
+        "helper-1.dist-info",
+        concat!(
+            "Name: helper\n",
+            "Version: 1\n",
+            "Provides-Extra: x\n",
+            "Requires-Dist: cryptography; extra == 'x'\n",
+            "Requires-Dist: helper[x]\n",
+        ),
+    );
+    write_requiring(&site, "cryptography", &["cffi"]);
+    write_requiring(&site, "cffi", &[] as &[&str]);
+    site
+}
+
+// With hid excluded, nothing requests p[e1], so the reverse line for p below child lists no
+// dependents of p while p is on the path above it.
+fn excluded_extra_site() -> PackageSite {
+    let site = PackageSite::new();
+    site.write(
+        "p-1.dist-info",
+        concat!(
+            "Name: p\n",
+            "Version: 1\n",
+            "Provides-Extra: e1\n",
+            "Requires-Dist: q\n",
+            "Requires-Dist: child; extra == 'e1'\n",
+        ),
+    );
+    write_requiring(&site, "child", &["p"]);
+    write_requiring(&site, "q", &["child"]);
+    write_requiring(&site, "hid", &["p[e1]"]);
+    site
+}
+
 fn execute(site: &PackageSite, args: &[&str]) -> Execution {
     execute_with(&SystemProcessRunner, site, args, false)
 }
