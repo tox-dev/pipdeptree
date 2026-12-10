@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::env;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::str::FromStr;
 
 use pep508_rs::{PackageName, Requirement, VerbatimUrl, VersionOrUrl, expand_env_vars};
@@ -37,9 +37,13 @@ struct Inputs {
     local_sources: Vec<LocalSource>,
     vcs_sources: Vec<VcsSource>,
     indexes: Option<Vec<Index>>,
-    parsed_files: HashSet<(PathBuf, bool)>,
+    parsed_files: HashSet<(RequirementsFile, bool)>,
     warnings: Vec<DiscoveryWarning>,
 }
+
+// A file's resolved path and the resolved directory it was reached through: a link to the file
+// from another directory gives its relative paths another base, so it is another file to read.
+type RequirementsFile = (PathBuf, PathBuf);
 
 #[derive(Clone, Debug, Serialize)]
 struct Index {
@@ -70,7 +74,7 @@ impl<'a> Location<'a> {
     fn directory(self) -> &'a Path {
         self.file
             .parent()
-            .expect("canonical source file has a parent")
+            .expect("absolute source file has a parent")
     }
 }
 
@@ -329,13 +333,26 @@ fn parse_requirements_file(
     path: &Path,
     constraint: bool,
     inputs: &mut Inputs,
-    stack: &mut Vec<PathBuf>,
+    stack: &mut Vec<RequirementsFile>,
 ) -> Result<(), Error> {
     // Each include recurses on the caller's thread, so a long chain of distinct files would
     // overflow its stack; hand-written layouts nest a few levels.
     const MAX_DEPTH: usize = 100;
-    let path = dunce::canonicalize(path)?;
-    if stack.contains(&path) {
+    // Messages and relative paths in the file use the path as written, as pip does; only the
+    // cycle and parse-once checks follow links.
+    let path = std::path::absolute(path)?;
+    let error = |error: std::io::Error| {
+        Error::message(format!("requirements file {}: {error}", path.display()))
+    };
+    let mut location = Location {
+        file: &path,
+        line: 0,
+    };
+    let file = (
+        dunce::canonicalize(&path).map_err(error)?,
+        dunce::canonicalize(location.directory())?,
+    );
+    if stack.contains(&file) {
         return Err(Error::message(format!(
             "recursive requirements include: {}",
             path.display()
@@ -343,7 +360,7 @@ fn parse_requirements_file(
     }
     // A repeated include adds the same entries, and a file reached along many include paths
     // would otherwise be parsed once per path.
-    if !inputs.parsed_files.insert((path.clone(), constraint)) {
+    if !inputs.parsed_files.insert((file.clone(), constraint)) {
         return Ok(());
     }
     if stack.len() == MAX_DEPTH {
@@ -352,13 +369,9 @@ fn parse_requirements_file(
             path.display()
         )));
     }
-    stack.push(path.clone());
-    let content = fs::read_to_string(&path)?;
+    stack.push(file);
+    let content = fs::read_to_string(&path).map_err(error)?;
     let mut logical = String::new();
-    let mut location = Location {
-        file: &path,
-        line: 0,
-    };
     for (index, raw_line) in content.lines().enumerate() {
         if logical.is_empty() {
             location.line = index + 1;
@@ -394,7 +407,7 @@ fn parse_requirements_line(
     location: Location<'_>,
     constraint: bool,
     inputs: &mut Inputs,
-    stack: &mut Vec<PathBuf>,
+    stack: &mut Vec<RequirementsFile>,
 ) -> Result<(), Error> {
     let base = location.directory();
     // pip treats -r inside a constraints file as another constraints file.
@@ -448,7 +461,30 @@ fn include_path(value: &str, location: Location<'_>) -> Result<PathBuf, Error> {
             location.line
         )));
     }
-    Ok(location.directory().join(value))
+    Ok(lexical_absolute(&location.directory().join(value))?)
+}
+
+// pip's os.path.abspath folds ".." against the path as written, before any link is followed.
+fn lexical_absolute(path: &Path) -> std::io::Result<PathBuf> {
+    let path = std::path::absolute(path)?;
+    // Windows passes a \\?\ path to the file system unparsed, so ".." in it names an entry.
+    #[cfg(windows)]
+    if matches!(
+        path.components().next(),
+        Some(Component::Prefix(prefix)) if prefix.kind().is_verbatim()
+    ) {
+        return Ok(path);
+    }
+    Ok(path
+        .components()
+        .fold(PathBuf::new(), |mut folded, component| {
+            if component == Component::ParentDir {
+                folded.pop();
+            } else {
+                folded.push(component);
+            }
+            folded
+        }))
 }
 
 fn parse_requirement(
@@ -635,10 +671,12 @@ const fn strip_drive_slash(path: &str) -> &str {
 fn add_local_source_path(path: &Path, editable: bool, inputs: &mut Inputs) -> Result<(), Error> {
     // std's canonicalize gives a \\?\ path on Windows, where "." does not resolve, so the build
     // frontend rejects backend-path = ["."]; dunce returns the plain form when one exists.
-    let path = dunce::canonicalize(path).map_err(|error| {
+    let error = |error: std::io::Error| {
         Error::message(format!("editable/local source {}: {error}", path.display()))
-    })?;
-    let pyproject = path.join("pyproject.toml");
+    };
+    let path = lexical_absolute(path).map_err(error)?;
+    let canonical = dunce::canonicalize(&path).map_err(error)?;
+    let pyproject = canonical.join("pyproject.toml");
     if !pyproject.is_file() {
         return Err(Error::message(format!(
             "editable/local source must be a directory with a pyproject.toml: {}",
@@ -658,7 +696,7 @@ fn add_local_source_path(path: &Path, editable: bool, inputs: &mut Inputs) -> Re
         })?;
     inputs.local_sources.push(LocalSource {
         name,
-        path: path.to_string_lossy().into_owned(),
+        path: canonical.to_string_lossy().into_owned(),
         editable,
     });
     Ok(())
