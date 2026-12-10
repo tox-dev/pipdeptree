@@ -9,6 +9,7 @@ import shutil
 import stat
 import subprocess  # ruff:ignore[suspicious-subprocess-import]  # pip only runs as a child process.
 import sys
+import sysconfig
 import tarfile
 import tempfile
 import textwrap
@@ -306,6 +307,11 @@ def test_cli_ignores_optional_stdlib_module_on_path(tmp_path: Path, args: list[s
     (site / "demo-1.dist-info" / "METADATA").write_text("Name: demo\nVersion: 1\n")
     for module in ("msvcrt", "org"):
         (site / f"{module}.py").write_text("open(__file__ + '.ran', 'w').close()\nraise ModuleNotFoundError\n")
+    # webbrowser copies a known browser named by path in BROWSER when open() runs, which on 3.11 imports copy.
+    firefox = tmp_path / "bin" / "firefox"
+    firefox.parent.mkdir()
+    firefox.write_text("#!/bin/sh\n")
+    firefox.chmod(0o755)
     script = textwrap.dedent(f"""
         import sys
         sys.path.append({str(site)!r})
@@ -319,10 +325,47 @@ def test_cli_ignores_optional_stdlib_module_on_path(tmp_path: Path, args: list[s
         capture_output=True,
         text=True,
         check=True,
-        env={**os.environ, "BROWSER": "true", "NO_COLOR": "1", "TMPDIR": str(tmp_path)},
+        env={
+            **os.environ,
+            "BROWSER": str(firefox),
+            "DISPLAY": ":0",
+            "NO_COLOR": "1",
+            "PATH": f"{firefox.parent}{os.pathsep}{os.environ['PATH']}",
+            "TMPDIR": str(tmp_path),
+        },
     )
 
     assert (expected in result.stdout + result.stderr, sorted(path.name for path in site.glob("*.ran"))) == (True, [])
+
+
+@pytest.mark.parametrize(
+    ("stdlib_name", "located"),
+    [pytest.param("", True, id="library"), pytest.param("missing", False, id="caller-path")],
+)
+def test_cli_graphviz_opens_with_library_path(
+    entry_point: Callable[[Sequence[str] | None], int | None],
+    package_path: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    stdlib_name: str,
+    *,
+    located: bool,
+) -> None:
+    caller_path = sys.path
+    stdlib = str(tmp_path / stdlib_name)
+    monkeypatch.setattr(sysconfig, "get_path", lambda _name: stdlib)
+    opened_with: list[list[str]] = []
+    monkeypatch.setattr(webbrowser, "open", lambda _url: opened_with.append(sys.path) or True)
+    monkeypatch.setattr(tempfile, "NamedTemporaryFile", partial(tempfile.NamedTemporaryFile, dir=tmp_path))
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+
+    entry_point(["--path", str(package_path), "--graph-output", "png"])
+
+    assert (opened_with[0] is caller_path, opened_with[0][0] == stdlib, sys.path is caller_path) == (
+        not located,
+        located,
+        True,
+    )
 
 
 @pytest.fixture

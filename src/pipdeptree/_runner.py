@@ -2,6 +2,7 @@ from __future__ import annotations
 
 __lazy_modules__ = [
     "shutil",
+    "sysconfig",
     "tempfile",
     f"{__spec__.parent}._rust",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
@@ -9,6 +10,7 @@ __lazy_modules__ = [
 import os
 import shutil
 import sys
+import sysconfig
 import tempfile
 from typing import TYPE_CHECKING, Final
 
@@ -112,21 +114,24 @@ def _write(stream: TextIO, value: bytes, *, graphviz_format: str | None) -> None
 
 
 def _open(path: str) -> bool:
-    # subprocess, which webbrowser imports, tries msvcrt to detect Windows, and sys.path holds the site-packages
-    # pipdeptree runs from. Import from the interpreter's own library alone, as the engine does for its query, so a
-    # top-level msvcrt.py installed there does not run; CPython keeps extension modules in lib-dynload, on Windows in
-    # DLLs beside the library.
+    # webbrowser looks up modules that only some platforms have: subprocess tries msvcrt on import, and on Python 3.11
+    # open() copies a browser through copy, which tries org.python.core. sys.path holds the site-packages pipdeptree
+    # runs from, so until open() returns resolve imports from the interpreter's own library alone, as the engine does
+    # for its query. Windows reports no DESTSHARED and keeps extension modules in DLLs; a build without both
+    # directories, such as a frozen one, keeps the caller's path.
     caller_path = sys.path
-    library = os.path.dirname(os.__file__)  # ruff:ignore[os-path-dirname]  # pathlib probes for nt and _winapi.
-    sys.path = [
-        library,
-        os.path.join(library, "../DLLs" if sys.platform == "win32" else "lib-dynload"),  # ruff:ignore[os-path-join]  # As above.
+    library = [
+        sysconfig.get_path("stdlib"),
+        sysconfig.get_config_var("DESTSHARED") or f"{sys.base_exec_prefix}{os.sep}DLLs",
     ]
+    if all(map(os.path.isdir, library)):
+        sys.path = library
     try:
         import webbrowser  # ruff:ignore[import-outside-top-level]  # Only the image path needs it.
+
+        return webbrowser.open(path)
     finally:
         sys.path = caller_path
-    return webbrowser.open(path)
 
 
 __all__ = [
