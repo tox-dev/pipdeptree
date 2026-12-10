@@ -4,7 +4,8 @@ use std::time::{Duration, Instant};
 use _pipdeptree::{Execution, SystemProcessRunner};
 
 use super::{
-    crossed_cycle_site, execute, layered_site, lock_file, path, render_site, text, write_requiring,
+    crossed_cycle_site, excluded_extra_site, execute, layered_site, lock_file, path, render_site,
+    self_extra_site, text, write_requiring,
 };
 use rstest::rstest;
 
@@ -265,6 +266,177 @@ fn lists_a_cycle_no_root_reaches(
     let output = execute(&site, args);
 
     assert_eq!(text(&output), expected);
+}
+
+#[rstest]
+#[case::text(
+    &[] as &[&str],
+    concat!(
+        "web==1\n",
+        "└── helper [required: Any, installed: 1]\n",
+        "    └── helper [required: Any, installed: 1]\n",
+        "        ├── cryptography [required: Any, installed: 1, extra: x]\n",
+        "        │   └── cffi [required: Any, installed: 1]\n",
+        "        └── helper [required: Any, installed: 1] (*)\n",
+    )
+)]
+#[case::freeze(
+    &["--freeze"],
+    "web==1\n  helper==1\n    helper==1\n      cryptography==1\n        cffi==1\n      helper==1\n"
+)]
+#[case::reverse(
+    &["--reverse"],
+    concat!(
+        "cffi==1\n",
+        "└── cryptography==1 [requires: cffi]\n",
+        "    └── helper==1 [requires: cryptography, extra: x]\n",
+        "        └── helper==1 [requires: helper]\n",
+        "            ├── helper==1 [requires: helper] (*)\n",
+        "            └── web==1 [requires: helper]\n",
+    )
+)]
+#[case::root(
+    &["--exclude", "web"],
+    concat!(
+        "helper==1\n",
+        "├── cryptography [required: Any, installed: 1, extra: x]\n",
+        "│   └── cffi [required: Any, installed: 1]\n",
+        "└── helper [required: Any, installed: 1] (*)\n",
+    )
+)]
+#[case::root_without_extras(
+    &["--exclude", "web", "--extras", "none"],
+    concat!(
+        "cryptography==1\n",
+        "└── cffi [required: Any, installed: 1]\n",
+        "helper==1\n",
+        "└── helper [required: Any, installed: 1]\n",
+        "    ├── cryptography [required: Any, installed: 1, extra: x]\n",
+        "    │   └── cffi [required: Any, installed: 1]\n",
+        "    └── helper [required: Any, installed: 1] (*)\n",
+    )
+)]
+fn lists_what_an_extra_adds_below_its_own_package(#[case] args: &[&str], #[case] expected: &str) {
+    let site = self_extra_site();
+    let output = execute(&site, args);
+
+    assert_eq!(text(&output), expected);
+}
+
+#[test]
+fn lists_what_an_extra_adds_below_its_own_package_in_rich() {
+    let site = self_extra_site();
+    let output = execute(&site, &["--output", "rich"]);
+
+    assert!(text(&output).contains("cffi"), "{}", text(&output));
+}
+
+// Each extra of core requests the next one, and only the last selects leaf, so listing what the
+// extras add nests one level per extra.
+#[test]
+fn nests_a_chain_of_extras_one_level_per_extra() {
+    let site = super::PackageSite::new();
+    write_requiring(&site, "app", &["core[e1]"]);
+    site.write(
+        "core-1.dist-info",
+        concat!(
+            "Name: core\n",
+            "Version: 1\n",
+            "Provides-Extra: e1\n",
+            "Provides-Extra: e2\n",
+            "Provides-Extra: e3\n",
+            "Requires-Dist: core[e2]; extra == 'e1'\n",
+            "Requires-Dist: core[e3]; extra == 'e2'\n",
+            "Requires-Dist: leaf; extra == 'e3'\n",
+        ),
+    );
+    write_requiring(&site, "leaf", &[] as &[&str]);
+
+    let output = execute(&site, &["--encoding", "ascii"]);
+
+    assert_eq!(
+        text(&output),
+        concat!(
+            "app==1\n",
+            "  - core [required: Any, installed: 1]\n",
+            "    - core [required: Any, installed: 1, extra: e1]\n",
+            "      - core [required: Any, installed: 1, extra: e2]\n",
+            "        - leaf [required: Any, installed: 1, extra: e3]\n",
+        )
+    );
+}
+
+// a requires b and z, b requires c, c requires a, and z requires a: with three levels the line
+// c -> a is the last one shown, and the walk must still know a is above z -> a.
+#[rstest]
+#[case::forward(
+    &["--packages", "a", "--depth", "3"],
+    concat!(
+        "a==1\n",
+        "  - b [required: Any, installed: 1]\n",
+        "    - c [required: Any, installed: 1]\n",
+        "      - a [required: Any, installed: 1]\n",
+        "  - z [required: Any, installed: 1]\n",
+        "    - a [required: Any, installed: 1] (*)\n",
+    )
+)]
+#[case::reverse(
+    &["--packages", "a", "--depth", "3", "--reverse"],
+    concat!(
+        "a==1\n",
+        "  - c==1 [requires: a]\n",
+        "    - b==1 [requires: c]\n",
+        "      - a==1 [requires: b]\n",
+        "  - z==1 [requires: a]\n",
+        "    - a==1 [requires: z] (*)\n",
+    )
+)]
+fn closes_a_cycle_on_the_last_level_depth_shows(#[case] args: &[&str], #[case] expected: &str) {
+    let site = super::PackageSite::new();
+    write_requiring(&site, "a", &["b", "z"]);
+    write_requiring(&site, "b", &["c"]);
+    write_requiring(&site, "c", &["a"]);
+    write_requiring(&site, "z", &["a"]);
+    let output = execute(
+        &site,
+        &args
+            .iter()
+            .copied()
+            .chain(["--encoding", "ascii"])
+            .collect::<Vec<_>>(),
+    );
+
+    assert_eq!(
+        text(&output).split("\nb==").next().unwrap(),
+        expected.trim_end()
+    );
+}
+
+#[test]
+fn closes_a_reverse_cycle_through_a_package_without_dependents() {
+    let site = excluded_extra_site();
+    let output = execute(&site, &["--reverse", "--exclude", "hid"]);
+
+    assert_eq!(
+        text(&output),
+        concat!(
+            "child==1\n",
+            "├── p==1 [requires: child, extra: e1]\n",
+            "└── q==1 [requires: child]\n",
+            "    └── p==1 [requires: q]\n",
+            "        └── child==1 [requires: p] (*)\n",
+            "p==1\n",
+            "└── child==1 [requires: p]\n",
+            "    ├── p==1 [requires: child, extra: e1]\n",
+            "    └── q==1 [requires: child]\n",
+            "        └── p==1 [requires: q] (*)\n",
+            "q==1\n",
+            "└── p==1 [requires: q]\n",
+            "    └── child==1 [requires: p]\n",
+            "        ├── p==1 [requires: child, extra: e1]\n",
+            "        └── q==1 [requires: child] (*)\n",
+        )
+    );
 }
 
 #[test]

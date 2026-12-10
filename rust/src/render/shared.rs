@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 
 use crate::Error;
 use crate::graph::{Dependency, Graph};
+use crate::options::{ExtrasMode, Options};
 
 pub(super) fn check_tree_depth(level: usize) -> Result<(), Error> {
     // The nested formats spend one stack frame per level, and a stack overflow kills the host
@@ -31,6 +32,25 @@ pub(super) fn required_version(dependency: &Dependency) -> String {
     dependency
         .version_spec()
         .unwrap_or_else(|| "Any".to_string())
+}
+
+// Whether a line for a package the walk is below closes a cycle, that is, whether the lines above
+// already list what it would. Forward, any line for the package lists what an edge without extras
+// selects, and the root lists the extras of every active edge, except with --extras none, where
+// it lists only what a bare edge selects. In reverse, the root and a line no extra restricts list
+// every dependent; `every_dependent` tells whether the walk printed such a line for the package.
+pub(super) fn listed_above(
+    graph: &Graph,
+    options: &Options,
+    root: bool,
+    dependency: &Dependency,
+    every_dependent: impl FnOnce() -> bool,
+) -> bool {
+    if options.reverse {
+        root || every_dependent()
+    } else {
+        (root && options.extras != ExtrasMode::None) || !graph.extras_add_children(dependency)
+    }
 }
 
 // A globally selected parent extra makes that parent reachable outside the reverse chain.

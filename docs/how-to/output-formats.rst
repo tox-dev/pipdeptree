@@ -25,9 +25,10 @@ Unicode box-drawing tree:
 
 Each tree lists a package's dependencies once per top-level package. A later line for the same package, reached with the
 same extras, ends in ``(*)``: its dependencies appear above, under its first line. A line that closes a dependency cycle
-ends in ``(*)`` too, since the package it names is one of its own ancestors. A package without dependencies does not get
-the marker. ``rich`` uses the same marker, and ``freeze`` keeps the line without it, so the output stays a valid
-requirements file.
+ends in ``(*)`` too, since the package it names is one of its own ancestors. If that line requests an extra that adds
+dependencies the ancestor's line does not list, such as ``dask[complete]`` below ``dask``, it lists them instead. A
+package without dependencies does not get the marker. ``rich`` uses the same marker, and ``freeze`` keeps the line
+without it, so the output stays a valid requirements file.
 
 When ``--depth`` cuts a package's first listing short, a later line with more levels left below it lists its
 dependencies again.

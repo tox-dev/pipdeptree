@@ -334,21 +334,34 @@ impl Graph {
         let node = incoming
             .target
             .expect("tree walks only descend into installed packages");
-        let indices = incoming.children.get_or_init(|| {
-            Arc::clone(
-                self.selected
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .entry((node, incoming.requested_extras()))
-                    .or_insert_with_key(|(_, extras)| self.selected_children(node, extras).into()),
-            )
-        });
+        let indices = incoming
+            .children
+            .get_or_init(|| self.selection(node, incoming.requested_extras()));
         Children {
             graph: self,
             node,
             indices,
             position: 0,
         }
+    }
+
+    fn selection(&self, node: usize, extras: BTreeSet<String>) -> Arc<[usize]> {
+        Arc::clone(
+            self.selected
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .entry((node, extras))
+                .or_insert_with_key(|(_, extras)| self.selected_children(node, extras).into()),
+        )
+    }
+
+    // Every edge into a package selects what an edge without extras selects, so comparing the
+    // counts tells whether the extras `incoming` requests add requirements.
+    pub(super) fn extras_add_children(&self, incoming: &Dependency) -> bool {
+        let node = incoming
+            .target
+            .expect("tree walks only descend into installed packages");
+        self.children(incoming).indices.len() != self.selection(node, BTreeSet::new()).len()
     }
 
     pub(super) fn expanded_children(&self, index: usize) -> Children<'_> {

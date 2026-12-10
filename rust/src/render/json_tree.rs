@@ -8,12 +8,13 @@ use crate::graph::{Dependency, Graph, ReverseRoot};
 use crate::options::Options;
 
 use super::json::computed_json;
-use super::shared::{check_tree_depth, required_version, reverse_required_extras};
+use super::shared::{check_tree_depth, listed_above, required_version, reverse_required_extras};
 
 pub(super) fn render(graph: &Graph, options: &Options) -> Result<String, Error> {
-    let walk = || Walk {
+    let walk = |root| Walk {
         graph,
         options,
+        root,
         path: HashSet::new(),
         expanded: HashSet::new(),
     };
@@ -22,9 +23,11 @@ pub(super) fn render(graph: &Graph, options: &Options) -> Result<String, Error> 
             .reverse_roots(false)
             .into_iter()
             .map(|root| match root {
-                ReverseRoot::Installed(index) => walk().reverse_tree_json(index, None, None, 0),
+                ReverseRoot::Installed(index) => {
+                    walk(Some(index)).reverse_tree_json(index, None, None, 0)
+                }
                 ReverseRoot::Missing { name, parents } => {
-                    walk().missing_reverse_json(name, &parents)
+                    walk(None).missing_reverse_json(name, &parents)
                 }
             })
             .collect::<Result<Vec<_>, _>>()?
@@ -32,7 +35,7 @@ pub(super) fn render(graph: &Graph, options: &Options) -> Result<String, Error> 
         graph
             .roots(false, false)
             .into_iter()
-            .map(|root| walk().forward_tree_json(root, None, 0))
+            .map(|root| walk(Some(root)).forward_tree_json(root, None, 0))
             .collect::<Result<Vec<_>, _>>()?
     };
     let mut output = Vec::new();
@@ -44,12 +47,13 @@ pub(super) fn render(graph: &Graph, options: &Options) -> Result<String, Error> 
     Ok(String::from_utf8(output).expect("JSON is UTF-8"))
 }
 
-// The path stops cycles; `expanded` holds the subtrees already written under the walk's root,
-// keyed by package and the extras that select its edges, so each root's tree grows with its
-// edges rather than its paths.
+// The path stops cycles where the entries above list what the one closing it would; `expanded`
+// holds the subtrees already written under the walk's root, keyed by package and the extras that
+// select its edges, so each root's tree grows with its edges rather than its paths.
 struct Walk<'a> {
     graph: &'a Graph,
     options: &'a Options,
+    root: Option<usize>,
     path: HashSet<usize>,
     expanded: HashSet<(usize, Option<BTreeSet<String>>)>,
 }
@@ -61,7 +65,8 @@ impl Walk<'_> {
         incoming: Option<&Dependency>,
         level: usize,
     ) -> Result<Value, Error> {
-        self.path.insert(index);
+        // An entry for a package the walk is below leaves it on the path for the outer entry.
+        let entered = self.path.insert(index);
         let mut value = incoming.map_or_else(
             || package_json(self.graph, index, self.options),
             |dependency| dependency_json(self.graph, dependency, self.options),
@@ -81,7 +86,7 @@ impl Walk<'_> {
                 continue;
             };
             dependencies.push(
-                if self.repeats(target, Some(&dependency.requested_extras()))
+                if self.repeats(target, dependency, Some(&dependency.requested_extras()))
                     && self.graph.children(dependency).next().is_some()
                 {
                     Self::repeated_json(dependency_json(self.graph, dependency, self.options))
@@ -91,12 +96,27 @@ impl Walk<'_> {
             );
         }
         value["dependencies"] = Value::Array(dependencies);
-        self.path.remove(&index);
+        if entered {
+            self.path.remove(&index);
+        }
         Ok(value)
     }
 
-    fn repeats(&mut self, node: usize, extras: Option<&BTreeSet<String>>) -> bool {
-        self.path.contains(&node) || !self.expanded.insert((node, extras.cloned()))
+    fn repeats(
+        &mut self,
+        node: usize,
+        dependency: &Dependency,
+        extras: Option<&BTreeSet<String>>,
+    ) -> bool {
+        (self.path.contains(&node)
+            && listed_above(
+                self.graph,
+                self.options,
+                self.root == Some(node),
+                dependency,
+                || self.expanded.contains(&(node, None)),
+            ))
+            || !self.expanded.insert((node, extras.cloned()))
     }
 
     // A repeated package keeps its entry, so the output lists every edge once, with an empty
@@ -114,7 +134,7 @@ impl Walk<'_> {
         required_extras: Option<&BTreeSet<String>>,
         level: usize,
     ) -> Result<Value, Error> {
-        self.path.insert(index);
+        let entered = self.path.insert(index);
         let mut value = package_json(self.graph, index, self.options);
         if let Some(dependency) = incoming {
             add_requirement_json(
@@ -133,7 +153,9 @@ impl Walk<'_> {
             .map(|(parent, dependency)| self.reverse_parent_json(parent, dependency, level + 1))
             .collect::<Result<_, _>>()?;
         value["dependencies"] = Value::Array(dependencies);
-        self.path.remove(&index);
+        if entered {
+            self.path.remove(&index);
+        }
         Ok(value)
     }
 
@@ -145,7 +167,7 @@ impl Walk<'_> {
     ) -> Result<Value, Error> {
         check_tree_depth(level)?;
         let required_extras = reverse_required_extras(self.graph, parent, dependency);
-        if self.repeats(parent, required_extras.as_ref())
+        if self.repeats(parent, dependency, required_extras.as_ref())
             && !self
                 .graph
                 .parents_for(parent, required_extras.as_ref())

@@ -8,7 +8,9 @@ use crate::options::{ComputedField, Options};
 use crate::process::ProcessRunner;
 
 use super::rich_text::{self, DependencyLabel, Status, VersionLabel};
-use super::shared::{check_tree_depth, format_size, required_version, reverse_required_extras};
+use super::shared::{
+    check_tree_depth, format_size, listed_above, required_version, reverse_required_extras,
+};
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub(super) enum TextStyle {
@@ -32,6 +34,7 @@ pub(super) fn render(
         style,
         color,
         unicode: is_unicode(&options.encoding),
+        root: None,
         path: HashSet::new(),
         expanded: HashMap::new(),
         suffixes: Vec::from_fn(graph.nodes.len(), |_| OnceCell::new()),
@@ -41,10 +44,12 @@ pub(super) fn render(
         for root in graph.reverse_roots(options.all) {
             renderer.path.clear();
             renderer.expanded.clear();
+            renderer.root = None;
             match root {
                 ReverseRoot::Installed(index) => {
                     renderer.lines.push(renderer.root_label(index));
                     renderer.path.insert(index);
+                    renderer.root = Some(index);
                     renderer.walk_reverse(index, None, "", 0)?;
                 }
                 ReverseRoot::Missing { name, parents } => {
@@ -65,6 +70,7 @@ pub(super) fn render(
         renderer.path.clear();
         renderer.expanded.clear();
         renderer.path.insert(root);
+        renderer.root = Some(root);
         if options.reverse {
             renderer.walk_reverse(root, None, "", 0)?;
         } else {
@@ -81,6 +87,7 @@ struct TreeRenderer<'a> {
     style: TextStyle,
     color: bool,
     unicode: bool,
+    root: Option<usize>,
     path: HashSet<usize>,
     // Subtrees already printed under the current root, keyed by package and the extras that
     // select its edges, with the number of levels --depth left for them.
@@ -135,8 +142,12 @@ impl<'a> TreeRenderer<'a> {
         for (position, dependency) in children.into_iter().enumerate() {
             let last = position + 1 == count;
             let repeated = dependency.target.is_some_and(|child| {
-                self.repeats(child, Some(&dependency.requested_extras()), depth + 1)
-                    && self.graph.children(dependency).next().is_some()
+                self.repeats(
+                    child,
+                    dependency,
+                    Some(&dependency.requested_extras()),
+                    depth + 1,
+                ) && self.graph.children(dependency).next().is_some()
             });
             let label = self.dependency_label(
                 dependency,
@@ -152,25 +163,47 @@ impl<'a> TreeRenderer<'a> {
             let Some(child) = dependency.target.filter(|_| !repeated) else {
                 continue;
             };
-            self.path.insert(child);
+            // A line for a package the walk is below leaves it on the path for the outer line.
+            let entered = self.path.insert(child);
             let next_prefix = format!("{}{}", prefix, continuation(self.style, last, self.unicode));
             self.walk_forward(child, Some(dependency), &next_prefix, depth + 1)?;
-            self.path.remove(&child);
+            if entered {
+                self.path.remove(&child);
+            }
         }
         Ok(())
     }
 
-    // A package already on the path closes a cycle, and one printed earlier under the same root
-    // with at least as many levels left has its subtree shown already; either way the walk keeps
-    // the line, so every edge still prints, but does not descend again. Recording the expansion
-    // here bounds each root's tree by its edges rather than its paths.
-    fn repeats(&mut self, node: usize, extras: Option<&BTreeSet<String>>, depth: usize) -> bool {
+    // A package already on the path closes a cycle when the lines above list what this one would,
+    // and one printed earlier under the same root with at least as many levels left has its
+    // subtree shown already; either way the walk keeps the line, so every edge still prints, but
+    // does not descend again. Recording the expansion here bounds each root's tree by its edges
+    // rather than its paths.
+    fn repeats(
+        &mut self,
+        node: usize,
+        dependency: &Dependency,
+        extras: Option<&BTreeSet<String>>,
+        depth: usize,
+    ) -> bool {
         let Some(levels) = self.options.depth.map_or(Some(usize::MAX), |limit| {
             limit.checked_sub(depth).filter(|levels| *levels > 0)
         }) else {
             return false;
         };
-        if self.path.contains(&node) {
+        if self.path.contains(&node)
+            && listed_above(
+                self.graph,
+                self.options,
+                self.root == Some(node),
+                dependency,
+                || {
+                    self.expanded
+                        .get(&(node, None))
+                        .is_some_and(|shown| *shown >= levels)
+                },
+            )
+        {
             return true;
         }
         let shown = self.expanded.entry((node, extras.cloned())).or_default();
@@ -219,7 +252,7 @@ impl<'a> TreeRenderer<'a> {
         for (position, (parent, dependency)) in parents.into_iter().enumerate() {
             let last = position + 1 == count;
             let required_extras = reverse_required_extras(self.graph, parent, dependency);
-            let repeated = self.repeats(parent, required_extras.as_ref(), depth + 1)
+            let repeated = self.repeats(parent, dependency, required_extras.as_ref(), depth + 1)
                 && !self
                     .graph
                     .parents_for(parent, required_extras.as_ref())
@@ -233,10 +266,12 @@ impl<'a> TreeRenderer<'a> {
             if repeated {
                 continue;
             }
-            self.path.insert(parent);
+            let entered = self.path.insert(parent);
             let next_prefix = format!("{}{}", prefix, continuation(self.style, last, self.unicode));
             self.walk_reverse(parent, required_extras.as_ref(), &next_prefix, depth + 1)?;
-            self.path.remove(&parent);
+            if entered {
+                self.path.remove(&parent);
+            }
         }
         Ok(())
     }
