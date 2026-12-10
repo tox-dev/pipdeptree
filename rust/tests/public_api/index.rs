@@ -1550,26 +1550,53 @@ fn locates_an_invalid_requirement_without_quoting_it(
 
 #[cfg(unix)]
 #[rstest]
-#[case::linked_directory("-r current/shop.env", "{dir}/current/shop.env:1: invalid requirement")]
-#[case::linked_file_include("-r app/base.txt", "{dir}/app/pins.txt:1: invalid requirement")]
+#[case::linked_directory(
+    "requirements.txt",
+    "-r current/shop.env",
+    "{dir}/current/shop.env:1: invalid requirement"
+)]
+#[case::linked_file_include(
+    "requirements.txt",
+    "-r app/base.txt",
+    "{dir}/app/pins.txt:1: invalid requirement"
+)]
 #[case::linked_file_in_two_directories(
+    "requirements.txt",
     "-r other/base.txt\n-r app/base.txt",
     "{dir}/app/pins.txt:1: invalid requirement"
 )]
-#[case::parent_after_link("-r current/../shop.env", "{dir}/shop.env:1: invalid requirement")]
+#[case::parent_after_link(
+    "requirements.txt",
+    "-r current/../shop.env",
+    "{dir}/shop.env:1: invalid requirement"
+)]
 #[case::recursive(
+    "requirements.txt",
     "-r current/loop.txt",
     "recursive requirements include: {dir}/current/loop.txt"
 )]
 #[case::local_source(
+    "requirements.txt",
     "-e current",
     "editable/local source must be a directory with a pyproject.toml: {dir}/current"
 )]
 #[case::local_source_parent_after_link(
+    "requirements.txt",
     "-e current/..",
     "cannot determine package name for editable/local source {dir}: its pyproject.toml has no [project].name"
 )]
+#[case::command_line_parent_after_link(
+    "current/../shop.env",
+    "",
+    "{dir}/current/../shop.env:1: invalid requirement"
+)]
+#[case::missing_include(
+    "requirements.txt",
+    "-r current/missing.txt",
+    "requirements file {dir}/current/missing.txt: No such file or directory (os error 2)"
+)]
 fn follows_requirements_paths_through_links_as_written(
+    #[case] argument: &str,
     #[case] requirements: &str,
     #[case] expected: &str,
 ) {
@@ -1605,7 +1632,7 @@ fn follows_requirements_paths_through_links_as_written(
     let output = resolved_output(&[
         "from-index",
         "--requirements",
-        root.join("requirements.txt").to_str().unwrap(),
+        root.join(argument).to_str().unwrap(),
     ]);
 
     assert_eq!(

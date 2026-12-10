@@ -570,6 +570,23 @@ def test_cli_index_requirements_error_names_plain_path(
     assert (code, capsys.readouterr().err) == (1, expected.format(path=requirements))
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows has verbatim paths")
+def test_cli_index_verbatim_include_keeps_parent_component(  # pragma: win32 cover
+    entry_point: Callable[[Sequence[str] | None], int | None],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "included.txt").write_text("demo ==\n")
+    include: Final[str] = f"\\\\?\\{tmp_path / 'sub' / '..' / 'included.txt'}"
+    requirements: Final[Path] = tmp_path / "requirements.txt"
+    requirements.write_text(f"-r {include}\n")
+
+    code: Final[int | None] = entry_point(["from-index", "--requirements", str(requirements)])
+
+    assert (code, capsys.readouterr().err.startswith(f"requirements file {include}: ")) == (1, True)
+
+
 @pytest.mark.parametrize(
     ("source", "content", "expected"),
     [

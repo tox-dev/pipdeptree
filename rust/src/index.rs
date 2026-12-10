@@ -336,8 +336,11 @@ fn parse_requirements_file(
     const MAX_DEPTH: usize = 100;
     // Messages and relative paths in the file use the path as written, as pip does; only the
     // cycle and parse-once checks follow links.
-    let path = lexical_absolute(path)?;
-    let canonical = dunce::canonicalize(&path)?;
+    let path = std::path::absolute(path)?;
+    let error = |error: std::io::Error| {
+        Error::message(format!("requirements file {}: {error}", path.display()))
+    };
+    let canonical = dunce::canonicalize(&path).map_err(error)?;
     if stack.contains(&canonical) {
         return Err(Error::message(format!(
             "recursive requirements include: {}",
@@ -365,7 +368,7 @@ fn parse_requirements_file(
         )));
     }
     stack.push(canonical);
-    let content = fs::read_to_string(&path)?;
+    let content = fs::read_to_string(&path).map_err(error)?;
     let mut logical = String::new();
     for (index, raw_line) in content.lines().enumerate() {
         if logical.is_empty() {
@@ -395,20 +398,6 @@ fn parse_requirements_file(
     }
     stack.pop();
     Ok(())
-}
-
-// pip's os.path.abspath folds ".." against the path as written, before any link is followed.
-fn lexical_absolute(path: &Path) -> std::io::Result<PathBuf> {
-    Ok(std::path::absolute(path)?
-        .components()
-        .fold(PathBuf::new(), |mut folded, component| {
-            if component == Component::ParentDir {
-                folded.pop();
-            } else {
-                folded.push(component);
-            }
-            folded
-        }))
 }
 
 fn parse_requirements_line(
@@ -470,7 +459,30 @@ fn include_path(value: &str, location: Location<'_>) -> Result<PathBuf, Error> {
             location.line
         )));
     }
-    Ok(location.directory().join(value))
+    Ok(lexical_absolute(&location.directory().join(value))?)
+}
+
+// pip's os.path.abspath folds ".." against the path as written, before any link is followed.
+fn lexical_absolute(path: &Path) -> std::io::Result<PathBuf> {
+    let path = std::path::absolute(path)?;
+    // Windows passes a \\?\ path to the file system unparsed, so ".." in it names an entry.
+    #[cfg(windows)]
+    if matches!(
+        path.components().next(),
+        Some(Component::Prefix(prefix)) if prefix.kind().is_verbatim()
+    ) {
+        return Ok(path);
+    }
+    Ok(path
+        .components()
+        .fold(PathBuf::new(), |mut folded, component| {
+            if component == Component::ParentDir {
+                folded.pop();
+            } else {
+                folded.push(component);
+            }
+            folded
+        }))
 }
 
 fn parse_requirement(
