@@ -153,7 +153,7 @@ fn renders_summary_licenses_with_unterminated_escapes(
     "MIT\u{ff09}\u{ff1a} 5\u{ff0c} \u{ff08}GPL",
     "\"(MIT\u{ff09}\u{ff1a} 5\u{ff0c} \u{ff08}GPL)\": 1"
 )]
-#[case::non_ascii_name("Licence Caf\u{e9} 2.0", "(Licence Caf\u{e9} 2.0): 1")]
+#[case::non_ascii_name("Café License 2.0", "(Café License 2.0): 1")]
 #[case::combining_mark("Cafe\u{301} License", "(Cafe\u{301} License): 1")]
 fn keeps_summary_license_text_in_one_entry(
     #[case] license: &str,

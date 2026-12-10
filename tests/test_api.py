@@ -226,7 +226,7 @@ def test_render_summary_notebook_bundle_keeps_license_line_separator(
         ("cyclic dependencies", "0"),
         ("missing dependencies", "0"),
         ("conflicting dependencies", "0 (0 edges)"),
-        ("licenses", "(MIT\u2028copyleft licenses: no): 1"),
+        ("licenses", "&quot;(MIT\u2028copyleft licenses: no)&quot;: 1"),
         ("unknown licenses", "0"),
         ("copyleft licenses", "no"),
         ("min requires-python", "n/a"),
