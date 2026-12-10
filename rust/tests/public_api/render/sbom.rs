@@ -437,7 +437,16 @@ fn renders_external_references_from_installed_metadata() {
     Some("https://example.org/#a%23b%5Bc%5D")
 )]
 #[case::ipv6_host("https://[::1]:8080/p[1]", Some("https://[::1]:8080/p%5B1%5D"))]
-#[case::invalid_escape("https://example.org/%zz", None)]
+#[case::backslash_in_query("https://example.org/?a\\b", Some("https://example.org/?a%5Cb"))]
+#[case::backslash_in_fragment("https://example.org/#a\\b", Some("https://example.org/#a%5Cb"))]
+#[case::backslash_in_non_special_path("foo://h/a\\b", Some("foo://h/a%5Cb"))]
+#[case::stray_percent_in_path("https://example.org/100%", Some("https://example.org/100%25"))]
+#[case::stray_percent_in_query(
+    "https://example.org/?q=100%",
+    Some("https://example.org/?q=100%25")
+)]
+#[case::stray_percent_before_non_hex("https://example.org/%zz", Some("https://example.org/%25zz"))]
+#[case::valid_escape_kept("https://example.org/a%7Cb%2f", Some("https://example.org/a%7Cb%2f"))]
 #[case::opaque_text("see: the docs", None)]
 #[case::quoted_opaque_text("x:not a \"uri\" <at all>", None)]
 #[case::ipv6_zone_id("http://[fe80::1%25eth0]/", None)]

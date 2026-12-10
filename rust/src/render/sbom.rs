@@ -330,19 +330,30 @@ fn to_rfc3986(url: &url::Url) -> String {
         .add(b'^')
         .add(b'{')
         .add(b'}')
-        .add(b'`');
+        .add(b'`')
+        .add(b'\\');
     const FRAGMENT: &AsciiSet = &OUTSIDE_HOST.add(b'#');
-    let mut uri = format!(
-        "{}{}",
-        &url[..Position::AfterPort],
-        utf8_percent_encode(
-            &url[Position::AfterPort..Position::AfterQuery],
-            OUTSIDE_HOST
-        ),
-    );
+    let mut rest = utf8_percent_encode(
+        &url[Position::AfterPort..Position::AfterQuery],
+        OUTSIDE_HOST,
+    )
+    .to_string();
     if let Some(fragment) = url.fragment() {
-        uri.push('#');
-        uri.extend(utf8_percent_encode(fragment, FRAGMENT));
+        rest.push('#');
+        rest.extend(utf8_percent_encode(fragment, FRAGMENT));
+    }
+    // A `%` that starts no escape, as in `100%`, is a literal percent sign to a browser.
+    let mut uri = String::from(&url[..Position::AfterPort]);
+    for (index, character) in rest.char_indices() {
+        let escape = rest
+            .as_bytes()
+            .get(index + 1..index + 3)
+            .is_some_and(|digits| digits.iter().all(u8::is_ascii_hexdigit));
+        if character == '%' && !escape {
+            uri.push_str("%25");
+        } else {
+            uri.push(character);
+        }
     }
     uri
 }
