@@ -303,10 +303,15 @@ fn add_reference(
     comment: String,
 ) {
     // Core metadata may contain placeholders or malformed URLs. Do not emit invalid references.
+    // The WHATWG parser rejects placeholders such as `UNKNOWN` but keeps characters RFC 3986
+    // forbids, such as `|`, which the CycloneDX validator checks for.
     let Ok(url) = url::Url::parse(url) else {
         return;
     };
-    let mut reference = ExternalReference::new(kind, Uri::new(url.as_str()));
+    let Ok(uri) = Uri::try_from(String::from(url)) else {
+        return;
+    };
+    let mut reference = ExternalReference::new(kind, uri);
     reference.comment = Some(comment);
     // One METADATA file can hold hundreds of thousands of these headers, so a set finds the
     // repeats: scanning the list for each header is quadratic in their count.

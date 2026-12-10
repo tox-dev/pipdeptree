@@ -361,9 +361,13 @@ fn renders_external_references_from_installed_metadata() {
             "Project-URL: GitHub, https://github.com/example/demo-fork\n",
             "Project-URL: Documentation, https://example.org/docs\n",
             "Project-URL: Invalid, not a URL\n",
+            "Project-URL: Opaque, x:not a \"uri\" <at all>\n",
+            "Project-URL: Pipe, https://example.org/a|b\n",
+            "Project-URL: Escape, https://example.org/%zz\n",
             "Project-URL: Empty, \n",
             "Project-URL: Missing separator\n",
             "Home-page: https://example.org/home\n",
+            "Home-page: see: the docs\n",
             "Download-URL: https://example.org/archive/demo.whl\n",
         ),
     );
