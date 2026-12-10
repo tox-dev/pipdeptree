@@ -2,16 +2,16 @@ from __future__ import annotations
 
 __lazy_modules__ = [
     "shutil",
+    "sysconfig",
     "tempfile",
-    "webbrowser",
     f"{__spec__.parent}._rust",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
 
 import os
 import shutil
 import sys
+import sysconfig
 import tempfile
-import webbrowser
 from typing import TYPE_CHECKING, Final
 
 from ._rust import execute
@@ -109,8 +109,34 @@ def _write(stream: TextIO, value: bytes, *, graphviz_format: str | None) -> None
         temporary.write(value)
     sys.stderr.write(f"Binary output file written to: {temporary.name}\n")
     sys.stderr.write("Opening file with default application...\n")
-    if not webbrowser.open(temporary.name):
+    if not _open(temporary.name):
         sys.stderr.write("Could not open file with default application. Please open it manually.\n")
+
+
+def _open(path: str) -> bool:
+    # webbrowser looks up modules that only some platforms have: subprocess tries msvcrt on import, and on Python 3.11
+    # open() copies a browser through copy, which tries org.python.core. sys.path holds the site-packages pipdeptree
+    # runs from, so until open() returns resolve imports from the interpreter's own library alone, as the engine does
+    # for its query. A build without the library as a directory, such as a frozen one, keeps the caller's path.
+    caller_path = sys.path
+    # sysconfig loads a _sysconfigdata module that PyPy lacks under its platform name, so ask it for the extension
+    # module directory only once the path holds the library alone. CPython on Windows reports no DESTSHARED and keeps
+    # extension modules in DLLs; PyPy builds them in and has neither.
+    try:
+        stdlib = os.path.dirname(os.__file__)  # ruff:ignore[os-path-dirname]  # pathlib probes for nt and _winapi.
+        sys.path = [stdlib]
+        extensions = sysconfig.get_config_var("DESTSHARED") or f"{sys.base_exec_prefix}{os.sep}DLLs"
+    except (AttributeError, ImportError):
+        sys.path = caller_path
+    else:
+        library = list(filter(os.path.isdir, (stdlib, extensions)))
+        sys.path = library if stdlib in library else caller_path
+    try:
+        import webbrowser  # ruff:ignore[import-outside-top-level]  # Only the image path needs it.
+
+        return webbrowser.open(path)
+    finally:
+        sys.path = caller_path
 
 
 __all__ = [
