@@ -30,7 +30,7 @@ jobs:
       - name: 📦 Install Graphviz
         id: graphviz
         background: true
-        run: sudo apt-get install graphviz -y
+        run: sudo apt-get update && sudo apt-get install graphviz -y
       - name: 🐍 Install uv
         uses: astral-sh/setup-uv@v10.4.0
         with:
@@ -85,7 +85,7 @@ jobs:
     steps:
       - name: 📦 Install Graphviz
         if: runner.os == 'Linux'
-        run: sudo apt-get install graphviz -y
+        run: sudo apt-get update && sudo apt-get install graphviz -y
       - name: 📦 Install OS dependencies (Windows)
         if: runner.os == 'Windows'
         run: |
