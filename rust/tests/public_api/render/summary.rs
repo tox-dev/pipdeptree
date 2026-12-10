@@ -74,12 +74,13 @@ fn fits_summary_to_terminal_width(
 }
 
 #[rstest]
-#[case::words("MIT OR Apache-2.0 OR BSD-3-Clause")]
-#[case::long_word("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")]
-#[case::wide_characters("许可证许可证许可证许可证许可证许可证")]
-#[case::combining_characters("Cafe\u{301} Cafe\u{301} Cafe\u{301} Cafe\u{301} Cafe\u{301}")]
+#[case::words("MIT OR Apache-2.0 OR BSD-3-Clause", "")]
+#[case::long_word("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ", "")]
+#[case::wide_characters("许可证许可证许可证许可证许可证许可证", "\"")]
+#[case::combining_characters("Cafe\u{301} Cafe\u{301} Cafe\u{301} Cafe\u{301} Cafe\u{301}", "\"")]
 fn preserves_wrapped_summary_licenses(
     #[case] license: &str,
+    #[case] quote: &str,
     #[with(license)] licensed_site: PackageSite,
 ) {
     let output = execute_at_width(&licensed_site, 40, "utf-8", false);
@@ -92,7 +93,7 @@ fn preserves_wrapped_summary_licenses(
 
     assert_eq!(
         values.replace(' ', ""),
-        format!("({license}):1").replace(' ', "")
+        format!("{quote}({license}){quote}:1").replace(' ', "")
     );
 }
 
@@ -168,8 +169,13 @@ fn renders_summary_licenses_with_unterminated_escapes(
 #[case::ideographic_space("MIT\u{3000}GPL", "\"(MIT\u{3000}GPL)\": 1")]
 #[case::non_ascii_comma("Café, MIT", r#""(Café, MIT)": 1"#)]
 #[case::balanced_version("Apache (2.0)", "(Apache (2.0)): 1")]
-#[case::non_ascii_name("Café License 2.0", "(Café License 2.0): 1")]
-#[case::combining_mark("Cafe\u{301} License", "(Cafe\u{301} License): 1")]
+#[case::non_ascii_name("Café License 2.0", r#""(Café License 2.0)": 1"#)]
+#[case::combining_mark("Cafe\u{301} License", "\"(Cafe\u{301} License)\": 1")]
+#[case::syllabic_parentheses(
+    "MIT\u{1450}\u{a4fd} 5\u{a4f9} \u{1455}GPL",
+    "\"(MIT\u{1450}\u{a4fd} 5\u{a4f9} \u{1455}GPL)\": 1"
+)]
+#[case::tab("MIT\tGPL", r#""(MIT\tGPL)": 1"#)]
 fn keeps_summary_license_text_in_one_entry(
     #[case] license: &str,
     #[case] expected: &str,
