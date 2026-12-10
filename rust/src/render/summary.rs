@@ -321,6 +321,7 @@ fn min_requires_python(graph: &Graph) -> String {
             if let Some(version) = specifier
                 .strip_prefix(">=")
                 .or_else(|| specifier.strip_prefix('>'))
+                .or_else(|| specifier.strip_prefix("~="))
                 .or_else(|| specifier.strip_prefix("=="))
                 && let Ok(version) = Version::from_str(version.trim())
             {
