@@ -117,14 +117,12 @@ def _open(path: str) -> bool:
     # webbrowser looks up modules that only some platforms have: subprocess tries msvcrt on import, and on Python 3.11
     # open() copies a browser through copy, which tries org.python.core. sys.path holds the site-packages pipdeptree
     # runs from, so until open() returns resolve imports from the interpreter's own library alone, as the engine does
-    # for its query. Windows reports no DESTSHARED and keeps extension modules in DLLs; a build without both
-    # directories, such as a frozen one, keeps the caller's path.
+    # for its query. CPython on Windows reports no DESTSHARED and keeps extension modules in DLLs; PyPy builds them in
+    # and has neither. A build without the library as a directory, such as a frozen one, keeps the caller's path.
     caller_path = sys.path
-    library = [
-        sysconfig.get_path("stdlib"),
-        sysconfig.get_config_var("DESTSHARED") or f"{sys.base_exec_prefix}{os.sep}DLLs",
-    ]
-    if all(map(os.path.isdir, library)):
+    stdlib = sysconfig.get_path("stdlib")
+    extensions = sysconfig.get_config_var("DESTSHARED") or f"{sys.base_exec_prefix}{os.sep}DLLs"
+    if stdlib in (library := list(filter(os.path.isdir, (stdlib, extensions)))):
         sys.path = library
     try:
         import webbrowser  # ruff:ignore[import-outside-top-level]  # Only the image path needs it.
