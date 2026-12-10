@@ -15,6 +15,7 @@ use cyclonedx_bom::prelude::{
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Serialize;
 use serde_json::Value;
+use url::Position;
 
 use crate::Error;
 use crate::graph::{Dependency, Graph};
@@ -303,12 +304,10 @@ fn add_reference(
     comment: String,
 ) {
     // Core metadata may contain placeholders or malformed URLs. Do not emit invalid references.
-    // The WHATWG parser rejects placeholders such as `UNKNOWN` but keeps characters RFC 3986
-    // forbids, such as `|`, which the CycloneDX validator checks for.
     let Ok(url) = url::Url::parse(url) else {
         return;
     };
-    let Ok(uri) = Uri::try_from(String::from(url)) else {
+    let Ok(uri) = Uri::try_from(to_rfc3986(&url)) else {
         return;
     };
     let mut reference = ExternalReference::new(kind, uri);
@@ -318,6 +317,34 @@ fn add_reference(
     if seen.insert(reference.clone()) {
         references.push(reference);
     }
+}
+
+fn to_rfc3986(url: &url::Url) -> String {
+    // Browsers open links with these characters outside the host and the WHATWG parser keeps them
+    // raw, but RFC 3986, which CycloneDX validates against, allows them only percent-encoded. The
+    // host is left alone so IPv6 literals keep their brackets.
+    const OUTSIDE_HOST: &AsciiSet = &AsciiSet::EMPTY
+        .add(b'|')
+        .add(b'[')
+        .add(b']')
+        .add(b'^')
+        .add(b'{')
+        .add(b'}')
+        .add(b'`');
+    const FRAGMENT: &AsciiSet = &OUTSIDE_HOST.add(b'#');
+    let mut uri = format!(
+        "{}{}",
+        &url[..Position::AfterPort],
+        utf8_percent_encode(
+            &url[Position::AfterPort..Position::AfterQuery],
+            OUTSIDE_HOST
+        ),
+    );
+    if let Some(fragment) = url.fragment() {
+        uri.push('#');
+        uri.extend(utf8_percent_encode(fragment, FRAGMENT));
+    }
+    uri
 }
 
 fn reference_type(label: &str) -> ExternalReferenceType {
