@@ -1080,19 +1080,19 @@ fn ignores_oversized_legacy_editable_links() {
     );
 }
 
-// No Windows path reaches the UTF-8 worst case of its limit, so a line at that bound never resolves.
 #[rstest]
-#[cfg_attr(not(windows), case::at_bound(0, true))]
-#[case::over_bound(1, false)]
-fn bounds_legacy_editable_link_targets(#[case] excess: usize, #[case] editable: bool) {
+#[cfg_attr(not(windows), case::at_bound(4096, true))]
+#[cfg_attr(not(windows), case::over_bound(4097, false))]
+#[cfg_attr(windows, case::past_posix_bound(4097, true))]
+#[cfg_attr(windows, case::over_bound(32_768, false))]
+fn bounds_legacy_editable_link_targets(#[case] length: usize, #[case] editable: bool) {
     let site = PackageSite::new();
     let metadata = site.path().join("demo-1.egg-info");
     fs::create_dir(&metadata).unwrap();
     fs::write(metadata.join("PKG-INFO"), "Name: demo\nVersion: 1\n").unwrap();
-    let bound = if cfg!(windows) { 32_767 * 3 } else { 4096 };
     let base = site.path().display().to_string();
     // The padding still names the site directory, so only the length cap tells the cases apart.
-    let padding = bound + excess - base.len();
+    let padding = length - base.len();
     let target = format!(
         "{base}{}{}",
         "/".repeat(padding % 2),
@@ -1101,15 +1101,20 @@ fn bounds_legacy_editable_link_targets(#[case] excess: usize, #[case] editable: 
     site.write_file("demo.egg-link", &format!("{target}\n"));
 
     let output = execute_in(&site, &["--freeze"]);
+    // Windows prints the editable target as a file URL, so the first line names the outcome.
     let expected = if editable {
-        format!("# Editable install with no version control (demo==1)\n-e {target}\n")
+        "# Editable install with no version control (demo==1)"
     } else {
-        "demo==1\n".to_string()
+        "demo==1"
     };
 
     assert_eq!(
-        (output.code, stdout(&output), output.stderr.as_str()),
-        (0, expected.as_str(), "")
+        (
+            output.code,
+            stdout(&output).lines().next(),
+            output.stderr.as_str()
+        ),
+        (0, Some(expected), "")
     );
 }
 
