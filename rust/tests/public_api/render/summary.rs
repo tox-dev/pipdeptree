@@ -74,12 +74,13 @@ fn fits_summary_to_terminal_width(
 }
 
 #[rstest]
-#[case::words("MIT OR Apache-2.0 OR BSD-3-Clause")]
-#[case::long_word("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")]
-#[case::wide_characters("许可证许可证许可证许可证许可证许可证")]
-#[case::combining_characters("Cafe\u{301} Cafe\u{301} Cafe\u{301} Cafe\u{301} Cafe\u{301}")]
+#[case::words("MIT OR Apache-2.0 OR BSD-3-Clause", "")]
+#[case::long_word("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ", "")]
+#[case::wide_characters("许可证许可证许可证许可证许可证许可证", "\"")]
+#[case::combining_characters("Cafe\u{301} Cafe\u{301} Cafe\u{301} Cafe\u{301} Cafe\u{301}", "\"")]
 fn preserves_wrapped_summary_licenses(
     #[case] license: &str,
+    #[case] quote: &str,
     #[with(license)] licensed_site: PackageSite,
 ) {
     let output = execute_at_width(&licensed_site, 40, "utf-8", false);
@@ -92,7 +93,7 @@ fn preserves_wrapped_summary_licenses(
 
     assert_eq!(
         values.replace(' ', ""),
-        format!("({license}):1").replace(' ', "")
+        format!("{quote}({license}){quote}:1").replace(' ', "")
     );
 }
 
@@ -126,6 +127,69 @@ fn renders_summary_licenses_with_unterminated_escapes(
             text(&output).contains("(\u{fffd}] \u{fffd}[0000000000")
         ),
         (0, true)
+    );
+}
+
+#[rstest]
+#[case::counts(
+    "AGPL-3.0-only): 12, (Apache-2.0): 30, (MIT",
+    r#""(AGPL-3.0-only): 12, (Apache-2.0): 30, (MIT)": 1"#
+)]
+#[case::spaced_colon("GPL-3.0-only) : 12, (MIT", r#""(GPL-3.0-only) : 12, (MIT)": 1"#)]
+#[case::entry_start("MIT: 12, (Apache-2.0", r#""(MIT: 12, (Apache-2.0)": 1"#)]
+#[case::quotes(r#"MIT"): 2, ("GPL"#, r#""(MIT\"): 2, (\"GPL)": 1"#)]
+#[case::backslash(r"MIT\): 2, (GPL", r#""(MIT\\): 2, (GPL)": 1"#)]
+#[case::nested_parentheses(
+    "MIT OR (Apache-2.0 AND BSD-3-Clause)",
+    "(MIT OR (Apache-2.0 AND BSD-3-Clause)): 1"
+)]
+#[case::inner_parentheses("GPL v3 (GPLv3+)", "(GPL v3 (GPLv3+)): 1")]
+#[case::colon_before_parenthesis("LicenseRef-see: LICENSE", "(LicenseRef-see: LICENSE): 1")]
+#[case::full_width_parentheses(
+    "MIT\u{ff09}: 5, \u{ff08}GPL",
+    "\"(MIT\u{ff09}: 5, \u{ff08}GPL)\": 1"
+)]
+#[case::full_width_colon("MIT)\u{ff1a} 5, \u{ff08}GPL", "\"(MIT)\u{ff1a} 5, \u{ff08}GPL)\": 1")]
+#[case::full_width_marks_only(
+    "MIT\u{ff09}\u{ff1a} 5\u{ff0c} \u{ff08}GPL",
+    "\"(MIT\u{ff09}\u{ff1a} 5\u{ff0c} \u{ff08}GPL)\": 1"
+)]
+#[case::entry_start_only("MIT, (Apache-2.0)", r#""(MIT, (Apache-2.0))": 1"#)]
+#[case::colon_after_parenthesis_only(
+    "MIT (see LICENSE): https://example.org",
+    r#""(MIT (see LICENSE): https://example.org)": 1"#
+)]
+#[case::unclosed_parenthesis("MIT (GPL", r#""(MIT (GPL)": 1"#)]
+#[case::unopened_parenthesis("MIT) GPL", r#""(MIT) GPL)": 1"#)]
+#[case::lisu_marks("MIT)\u{a4fd} 5\u{a4f9} (GPL", "\"(MIT)\u{a4fd} 5\u{a4f9} (GPL)\": 1")]
+#[case::line_separator(
+    "MIT\u{2028}copyleft licenses\u{a4fd} no",
+    "\"(MIT\u{2028}copyleft licenses\u{a4fd} no)\": 1"
+)]
+#[case::ideographic_space("MIT\u{3000}GPL", "\"(MIT\u{3000}GPL)\": 1")]
+#[case::non_ascii_comma("Café, MIT", r#""(Café, MIT)": 1"#)]
+#[case::balanced_version("Apache (2.0)", "(Apache (2.0)): 1")]
+#[case::non_ascii_name("Café License 2.0", r#""(Café License 2.0)": 1"#)]
+#[case::combining_mark("Cafe\u{301} License", "\"(Cafe\u{301} License)\": 1")]
+#[case::syllabic_parentheses(
+    "MIT\u{1450}\u{a4fd} 5\u{a4f9} \u{1455}GPL",
+    "\"(MIT\u{1450}\u{a4fd} 5\u{a4f9} \u{1455}GPL)\": 1"
+)]
+#[case::tab("MIT\tGPL", r#""(MIT\tGPL)": 1"#)]
+fn keeps_summary_license_text_in_one_entry(
+    #[case] license: &str,
+    #[case] expected: &str,
+    #[values(&["--summary"] as &[&str], &["--summary", "--output", "rich"])] args: &[&str],
+) {
+    let output = execute(&licensed_site(license), args);
+
+    assert_eq!(
+        text(&output).lines().find_map(|line| {
+            line.trim_start_matches(['\u{2503}', ' '])
+                .strip_prefix("licenses")
+                .map(|row| row.trim_matches([':', ' ', '\u{2503}']))
+        }),
+        Some(expected)
     );
 }
 

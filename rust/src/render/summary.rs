@@ -295,9 +295,38 @@ fn license_text(licenses: &BTreeMap<String, usize>) -> String {
     }
     licenses
         .iter()
-        .map(|(license, count)| format!("{license}: {count}"))
+        .map(|(license, count)| {
+            if spells_entries(license) {
+                format!("{}: {count}", json!(license))
+            } else {
+                format!("{license}: {count}")
+            }
+        })
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+// Entries read `(license): count` joined by `, `; license text that spells either separator would
+// read as extra entries, so it prints as its JSON summary key instead. Look-alike letters and marks
+// for parentheses, colons and commas pass any character-class test, so all non-ASCII text counts as
+// suspect. Control characters other than tab already arrive as U+FFFD, and a tab can fake a gap.
+fn spells_entries(license: &str) -> bool {
+    !license.is_ascii()
+        || license.contains(", (")
+        || license
+            .find(')')
+            .is_some_and(|end| license[end..].contains(':'))
+        || license[1..license.len() - 1]
+            .chars()
+            .try_fold(0_usize, |depth, char| match char {
+                '(' => Some(depth + 1),
+                ')' => depth.checked_sub(1),
+                _ => Some(depth),
+            })
+            != Some(0)
+        || license
+            .chars()
+            .any(|char| char.is_whitespace() && char != ' ')
 }
 
 fn has_copyleft(licenses: &BTreeMap<String, usize>) -> bool {
