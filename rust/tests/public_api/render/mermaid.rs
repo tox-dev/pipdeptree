@@ -82,3 +82,39 @@ fn gives_reserved_and_invalid_keys_distinct_ids() {
         )
     );
 }
+
+#[rstest]
+#[case::keyword_before_dash("class-resolver", "package_0")]
+#[case::end_before_dash("end-user", "package_0")]
+#[case::header_before_dash("graph-notebook", "package_0")]
+#[case::style_before_dash("style-guide", "package_0")]
+#[case::subgraph_before_dash("subgraph-tools", "package_0")]
+#[case::interpolate_before_dash("interpolate-x", "package_0")]
+#[case::reserved_with_dash("flowchart-v2", "package_0")]
+#[case::dashed_header("swimlane-beta", "swimlane-beta_0")]
+#[case::link_keyword("href", "href_0")]
+#[case::digits_before_keyword("0end", "package_0")]
+#[case::digits_before_link_keyword("0click", "package_0")]
+#[case::digits_before_keyword_and_dash("3graph-tool", "package_0")]
+#[case::link_keyword_before_dash("click-plugins", "click-plugins")]
+#[case::callback_keyword_before_dash("call-graph", "call-graph")]
+#[case::href_before_dash("href-utils", "href-utils")]
+#[case::keyword_after_dash("front-end", "front-end")]
+#[case::keyword_inside_word("classifier", "classifier")]
+#[case::digits_before_other_word("2to3", "2to3")]
+fn keeps_keywords_from_starting_mermaid_id(#[case] name: &str, #[case] id: &str) {
+    let site = PackageSite::new();
+    site.write(
+        "demo-1.dist-info",
+        &format!("Name: {name}\nVersion: 1\nRequires-Dist: zipp\n"),
+    );
+    site.write("zipp-1.dist-info", "Name: zipp\nVersion: 1\n");
+    let output = execute(&site, &["-o", "mermaid"]);
+
+    assert_eq!(
+        text(&output),
+        format!(
+            "flowchart TD\n    classDef missing stroke-dasharray: 5\n    {id}[\"{name}<br/>1\"]\n    zipp[\"zipp<br/>1\"]\n    {id} -- \"any\" --> zipp\n\n"
+        )
+    );
+}
