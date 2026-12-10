@@ -31,17 +31,9 @@ const RESERVED_IDS: [&str; 21] = [
     "swimlane-beta",
 ];
 
-// Mermaid's lexer reads these as keywords whenever a non-word character such as `-` follows them.
-const KEYWORDS: [&str; 8] = [
-    "class",
-    "end",
-    "flowchart",
-    "graph",
-    "interpolate",
-    "style",
-    "subgraph",
-    "swimlane-beta",
-];
+// Mermaid reads these as keywords only when whitespace follows them, so a `-` after one keeps it
+// part of the id.
+const SPACED_KEYWORDS: [&str; 3] = ["call", "click", "href"];
 
 pub(super) fn render(graph: &Graph, options: &Options) -> String {
     let mut ids = HashMap::new();
@@ -142,10 +134,13 @@ fn mermaid_id(key: &str, ids: &mut HashMap<String, String>) -> String {
 fn starts_with_keyword(key: &str) -> bool {
     let rest = key.trim_start_matches(|character: char| character.is_ascii_digit());
     (rest.len() < key.len() && RESERVED_IDS.contains(&rest))
-        || KEYWORDS.iter().any(|keyword| {
-            rest.strip_prefix(keyword)
-                .is_some_and(|tail| tail.starts_with('-'))
-        })
+        || RESERVED_IDS
+            .iter()
+            .filter(|keyword| !SPACED_KEYWORDS.contains(keyword))
+            .any(|keyword| {
+                rest.strip_prefix(keyword)
+                    .is_some_and(|tail| tail.starts_with('-'))
+            })
 }
 
 // Labels are HTML joined with `<br/>`: `"` ends the label, `#` starts an entity code, a leading
