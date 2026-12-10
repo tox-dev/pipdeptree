@@ -296,13 +296,7 @@ fn license_text(licenses: &BTreeMap<String, usize>) -> String {
     licenses
         .iter()
         .map(|(license, count)| {
-            // Entries read `(license): count` joined by `, `; license text that spells either
-            // separator would read as extra entries, so it prints as its JSON summary key instead.
-            if license.contains(", (")
-                || license
-                    .find(')')
-                    .is_some_and(|end| license[end..].contains(':'))
-            {
+            if spells_entries(license) {
                 format!("{}: {count}", json!(license))
             } else {
                 format!("{license}: {count}")
@@ -310,6 +304,25 @@ fn license_text(licenses: &BTreeMap<String, usize>) -> String {
         })
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+// Entries read `(license): count` joined by `, `; license text that spells either separator would
+// read as extra entries, so it prints as its JSON summary key instead. Full-width and other
+// look-alike marks can spell them too, and std has no Unicode punctuation category, so non-ASCII
+// text counts as suspect once it holds a comma, a colon or any visible non-ASCII mark.
+fn spells_entries(license: &str) -> bool {
+    license.contains(", (")
+        || license
+            .find(')')
+            .is_some_and(|end| license[end..].contains(':'))
+        || (!license.is_ascii()
+            && license.chars().any(|char| {
+                matches!(char, ',' | ':')
+                    || !(char.is_ascii()
+                        || char.is_alphanumeric()
+                        || char.is_whitespace()
+                        || display_width(char.encode_utf8(&mut [0; 4])) == 0)
+            }))
 }
 
 fn has_copyleft(licenses: &BTreeMap<String, usize>) -> bool {

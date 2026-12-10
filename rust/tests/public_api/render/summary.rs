@@ -144,14 +144,30 @@ fn renders_summary_licenses_with_unterminated_escapes(
 )]
 #[case::inner_parentheses("GPL v3 (GPLv3+)", "(GPL v3 (GPLv3+)): 1")]
 #[case::colon_before_parenthesis("LicenseRef-see: LICENSE", "(LicenseRef-see: LICENSE): 1")]
-fn keeps_summary_license_text_in_one_entry(#[case] license: &str, #[case] expected: &str) {
-    let output = execute(&licensed_site(license), &["--summary"]);
+#[case::full_width_parentheses(
+    "MIT\u{ff09}: 5, \u{ff08}GPL",
+    "\"(MIT\u{ff09}: 5, \u{ff08}GPL)\": 1"
+)]
+#[case::full_width_colon("MIT)\u{ff1a} 5, \u{ff08}GPL", "\"(MIT)\u{ff1a} 5, \u{ff08}GPL)\": 1")]
+#[case::full_width_marks_only(
+    "MIT\u{ff09}\u{ff1a} 5\u{ff0c} \u{ff08}GPL",
+    "\"(MIT\u{ff09}\u{ff1a} 5\u{ff0c} \u{ff08}GPL)\": 1"
+)]
+#[case::non_ascii_name("Licence Caf\u{e9} 2.0", "(Licence Caf\u{e9} 2.0): 1")]
+#[case::combining_mark("Cafe\u{301} License", "(Cafe\u{301} License): 1")]
+fn keeps_summary_license_text_in_one_entry(
+    #[case] license: &str,
+    #[case] expected: &str,
+    #[values(&["--summary"] as &[&str], &["--summary", "--output", "rich"])] args: &[&str],
+) {
+    let output = execute(&licensed_site(license), args);
 
     assert_eq!(
-        text(&output)
-            .lines()
-            .find_map(|line| line.strip_prefix("licenses:"))
-            .map(str::trim),
+        text(&output).lines().find_map(|line| {
+            line.trim_start_matches(['\u{2503}', ' '])
+                .strip_prefix("licenses")
+                .map(|row| row.trim_matches([':', ' ', '\u{2503}']))
+        }),
         Some(expected)
     );
 }
