@@ -3,6 +3,10 @@ use std::path::{Path, PathBuf};
 
 use super::read_bounded;
 
+// Discovery keeps every link's first line until all packages are matched, and hard links give one
+// long line many names; `setup.py develop` writes a directory path there, which Linux caps at 4096.
+const MAX_TARGET_LENGTH: usize = 4096;
+
 pub(super) fn file_url_to_path(value: &str) -> Option<PathBuf> {
     let url = url::Url::parse(value).ok()?;
     (url.scheme() == "file").then_some(())?;
@@ -22,6 +26,7 @@ impl EggLinks {
                 .ok()?
                 .lines()
                 .next()
+                .filter(|target| target.len() <= MAX_TARGET_LENGTH)
                 .map(|target| (name.to_string_lossy(), PathBuf::from(target)))
         }) else {
             return;

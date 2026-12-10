@@ -1081,6 +1081,26 @@ fn ignores_oversized_legacy_editable_links() {
 }
 
 #[test]
+fn ignores_legacy_editable_links_with_overlong_targets() {
+    let site = PackageSite::new();
+    let metadata = site.path().join("demo-1.egg-info");
+    fs::create_dir(&metadata).unwrap();
+    fs::write(metadata.join("PKG-INFO"), "Name: demo\nVersion: 1\n").unwrap();
+    // The padding still names the site directory, so only the length cap rejects the link.
+    site.write_file(
+        "demo.egg-link",
+        &format!("{}{}\n", site.path().display(), "/.".repeat(2048)),
+    );
+
+    let output = execute_in(&site, &["--freeze"]);
+
+    assert_eq!(
+        (output.code, stdout(&output), output.stderr.as_str()),
+        (0, "demo==1\n", "")
+    );
+}
+
+#[test]
 fn freezes_legacy_editable_targets_with_spaces_as_file_urls() {
     let site = PackageSite::new();
     let project = site.path().join("my proj --index-url=https:evil");

@@ -1,0 +1,3 @@
+Ignore an ``.egg-link`` file whose first line is longer than 4096 bytes, as an unreadable one already is, so its package
+freezes as a version pin. Discovery kept the first line of every ``.egg-link`` in memory until it finished, and hard
+links to one file with a long first line multiplied that to hundreds of MiB.
