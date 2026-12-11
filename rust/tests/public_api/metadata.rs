@@ -723,6 +723,10 @@ fn discovers_empty_runtime_path_from_current_directory() {
     r#"{"url":"https://user:token@example.com/demo.whl","archive_info":{"hash":"sha256=abc"}}"#,
     "demo @ https://example.com/demo.whl#sha256=abc\n"
 )]
+#[case::trailing_backslash(
+    r#"{"url":"https://example.com/demo.whl","archive_info":{},"subdirectory":"src\\"}"#,
+    "demo @ https://example.com/demo.whl#subdirectory=src%5C\n"
+)]
 #[case::at_sign_in_path(
     r#"{"url":"https://example.com/releases@v1/demo.whl","archive_info":{}}"#,
     "demo @ https://example.com/releases@v1/demo.whl\n"

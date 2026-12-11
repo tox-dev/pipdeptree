@@ -860,6 +860,11 @@ fn requirement_url(value: &str) -> String {
             result.push(character);
         }
     }
+    // pip joins a requirement ending in a backslash to the following line.
+    if result.ends_with('\\') {
+        result.pop();
+        result.push_str("%5C");
+    }
     result
 }
 

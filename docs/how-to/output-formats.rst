@@ -83,11 +83,13 @@ Freeze emits pip-compatible requirements with indentation for the hierarchy:
 
 Freeze replaces each character that cannot appear in a project name or version with ``?``: anything but ASCII letters,
 digits, ``.``, ``_``, ``-``, ``!`` and ``+``, and a first character that is not a letter or digit. A name or version
-therefore cannot add lines, options or comments to the requirements file. URLs, VCS remotes and subdirectories keep
-their characters except whitespace and control characters, which freeze percent-encodes. Freeze writes an editable
-location that holds one of those, or a backslash as every Windows path does, as a ``file://`` URL, which pip decodes
-back to the path, and any other location as a plain path. pip drops each backslash from an option line (`pypa/pip#10121
-<https://github.com/pypa/pip/issues/10121>`_), so it would read ``-e C:\proj`` as ``-e C:proj``.
+therefore cannot add lines, options or comments to the requirements file. Freeze percent-encodes whitespace and control
+characters in URLs, VCS remotes and subdirectories. It also encodes a trailing backslash as ``%5C`` because pip treats
+it as a line continuation.
+
+Freeze writes an editable location containing whitespace, a control character or a backslash as a ``file://`` URL, which
+pip decodes back to the path. It writes other locations as plain paths. pip drops each backslash from an option line
+(`pypa/pip#10121 <https://github.com/pypa/pip/issues/10121>`_), so it would read ``-e C:\proj`` as ``-e C:proj``.
 
 pip reads a line that ends in an archive suffix such as ``.zip``, ``.whl`` or ``.tar.gz`` as the path of a local file
 instead of a requirement. When a version ends in one, trailing dots aside, freeze writes ``-`` for the ``.`` that starts
