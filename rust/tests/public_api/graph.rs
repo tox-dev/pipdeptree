@@ -27,6 +27,28 @@ fn names_the_distribution_with_an_invalid_requirement() {
 }
 
 #[rstest]
+#[case::extras("broken_[feature]")]
+#[case::specifier("broken_>=1")]
+#[case::url("broken_ @ https://example.com/broken.whl")]
+fn warns_about_a_name_ending_in_a_separator(#[case] requirement: &str) {
+    let site = PackageSite::new();
+    site.write(
+        "broken-1.dist-info",
+        &format!("Name: broken\nVersion: 1\nRequires-Dist: {requirement}\n"),
+    );
+
+    let output = execute(&["--path", site.path().to_str().unwrap()]);
+
+    assert!(
+        output.stderr.contains(&format!(
+            "Invalid requirement found in broken: {requirement}"
+        )),
+        "unexpected warning: {}",
+        output.stderr
+    );
+}
+
+#[rstest]
 #[case::length_at_limit("child @ x:", "z", 4085, " ; python_version > '1'", true)]
 #[case::length_over_limit("child @ x:", "z", 4086, " ; python_version > '1'", false)]
 #[case::extras_at_limit("child[a", ",a", 2044, "]", true)]

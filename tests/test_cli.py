@@ -437,6 +437,20 @@ def test_cli_lock(
     assert (entry_point(["from-lock", str(lock)]), "locked==1" in capsys.readouterr().out) == (0, True)
 
 
+def test_cli_index_rejects_a_requirement_name_ending_in_a_separator(
+    entry_point: Callable[[Sequence[str] | None], int | None],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    requirements: Final[Path] = tmp_path / "requirements.txt"
+    requirements.write_text("broken_[x]\n")
+
+    code: Final[int | None] = entry_point(["from-index", "--requirements", str(requirements)])
+    out, err = capsys.readouterr()
+
+    assert (code, out, err) == (1, "", f"{requirements}:1: invalid requirement\n")
+
+
 def test_cli_index_empty_project(
     entry_point: Callable[[Sequence[str] | None], int | None],
     tmp_path: Path,
