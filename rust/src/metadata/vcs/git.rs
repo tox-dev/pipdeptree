@@ -260,7 +260,14 @@ fn data_file(directory: &Path, name: &str) -> Option<String> {
 // The inspected repository's config chooses the remote, so classify it by syntax alone: probing the
 // path would let the output reveal which files exist outside the repository and where links lead.
 fn normalize_remote(value: &str, root: &Path) -> Option<String> {
-    if value.contains("://") {
+    if let Some((scheme, _)) = value.split_once("://") {
+        // Git passes the decoded path to the remote command for these transports.
+        if ["ssh", "git", "file", "git+ssh", "ssh+git"]
+            .iter()
+            .any(|known| scheme.eq_ignore_ascii_case(known))
+        {
+            return Some(quote_git_path(value));
+        }
         return Some(value.to_string());
     }
     if local_path(value)
@@ -294,5 +301,9 @@ fn scp_remote(value: &str) -> Option<String> {
                 && !hostname.is_empty()
         },
     );
-    valid_host.then(|| format!("ssh://{host}/{path}"))
+    valid_host.then(|| format!("ssh://{host}/{}", quote_git_path(&path.replace('%', "%25"))))
+}
+
+fn quote_git_path(path: &str) -> String {
+    path.replace('?', "%3F").replace('#', "%23")
 }

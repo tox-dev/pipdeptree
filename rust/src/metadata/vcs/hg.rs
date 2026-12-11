@@ -60,7 +60,9 @@ fn default_path(root: &Path) -> Option<String> {
             && let Some((name, value)) = line.split_once('=')
             && name.trim_end() == "default"
         {
-            remote = Some(value.trim().to_string());
+            // An hg path can select a branch; the checkout commit already pins it.
+            let path = value.split_once('#').map_or(value, |(path, _)| path);
+            remote = Some(path.trim().to_string());
         }
     }
     remote.filter(|remote| !remote.is_empty())

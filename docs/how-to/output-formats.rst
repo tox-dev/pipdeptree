@@ -95,6 +95,10 @@ the suffix, as in ``demo==1.0+x-zip`` for the version ``1.0+x.zip``: pip reads b
 so the line pins the same release. An invalid version such as ``1.0.zip`` becomes ``demo===1.0-zip``, which matches no
 release.
 
+For editable checkouts, freeze places the commit before any URL query and replaces the remote URL fragment with the
+package name. A Mercurial default path may end in ``#branch``: freeze drops that selector because the commit already
+identifies the revision. In a Git SSH path, ``#`` and ``?`` name literal characters, so freeze percent-encodes them.
+
 For an editable install in a git checkout, freeze takes the nearest ``.git`` directory, or ``.git`` file naming one,
 above the project and reads ``HEAD`` and its refs as files. It asks git only to parse the remotes out of the
 ``config`` file, started outside any checkout so that git loads no repository config. A reftable repository's refs are

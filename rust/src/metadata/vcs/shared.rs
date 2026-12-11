@@ -128,8 +128,21 @@ pub(super) fn build_requirement(input: VcsRequirement<'_>) -> VcsResult {
     } else {
         remote
     };
+    // pip reads the revision from the URL path and the project name from its fragment.
+    let remote = remote
+        .split_once('#')
+        .map_or(remote.as_str(), |(url, _)| url);
+    let (path, query) = remote.split_at(remote.find('?').unwrap_or(remote.len()));
+    let slash = if path
+        .split_once("://")
+        .is_some_and(|(_, host)| !host.contains('/'))
+    {
+        "/"
+    } else {
+        ""
+    };
     let mut requirement = format!(
-        "{remote}@{}#egg={}",
+        "{path}{slash}@{}{query}#egg={}",
         quote_commit(input.commit),
         input.package.replace('-', "_")
     );
