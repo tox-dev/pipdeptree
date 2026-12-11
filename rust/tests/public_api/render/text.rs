@@ -61,6 +61,18 @@ fn interleaves_missing_reverse_roots_alphabetically() {
     );
 }
 
+#[rstest]
+#[case::text(&[], false)]
+#[case::reverse(&["--reverse"], false)]
+#[case::rich(&["--output", "rich"], true)]
+fn quotes_root_names_with_nonstandard_initials(#[case] args: &[&str], #[case] color: bool) {
+    let site = super::PackageSite::new();
+    site.write("local-1.dist-info", "Name: ~local\nVersion: 1\n");
+    let output = super::execute_with(&SystemProcessRunner, &site, args, color);
+
+    assert!(text(&output).contains("\"~local\""));
+}
+
 #[test]
 fn renders_resolved_text_and_rich_color() {
     let (_directory, lock) = lock_file(concat!(
