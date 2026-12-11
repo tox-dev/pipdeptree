@@ -94,12 +94,16 @@ fn root_info(processes: &dyn ProcessRunner, root: &Path) -> RootInfo {
     let git_dir = git_dir(root).ok_or(VcsError::NoRemote)?;
     let common_dir = common_dir(&git_dir);
     let config = common_dir.join("config");
+    let file = config
+        .to_str()
+        .filter(|_| config.is_file())
+        .ok_or(VcsError::NoRemote)?;
     let key = dunce::canonicalize(&config).map_err(|_| VcsError::NoRemote)?;
     let remote = CONFIG_REMOTES.with_borrow_mut(|cache| {
         cache
             .entry(key)
             .or_insert_with(|| {
-                remote(processes, &config)?
+                remote(processes, file)?
                     .map(Rc::from)
                     .ok_or(VcsError::NoRemote)
             })
@@ -134,10 +138,7 @@ fn common_dir(git_dir: &Path) -> PathBuf {
     )
 }
 
-fn remote(processes: &dyn ProcessRunner, config: &Path) -> Result<Option<String>, CommandError> {
-    let Some(file) = config.to_str().filter(|_| config.is_file()) else {
-        return Ok(None);
-    };
+fn remote(processes: &dyn ProcessRunner, file: &str) -> Result<Option<String>, CommandError> {
     // Started inside the checkout, git would load the repository's config to set itself up.
     let output = command(
         processes,
