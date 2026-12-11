@@ -5,9 +5,7 @@ use rstest::{fixture, rstest};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-use super::common::{
-    PackageSite, execute, execute_in, execute_with_python, stdout, with_python, write_oversized,
-};
+use super::common::{PackageSite, execute, execute_in, stdout, write_oversized};
 
 mod vcs;
 
@@ -655,50 +653,6 @@ fn replaces_control_characters_in_header_values() {
             0,
             "hostile\u{fffd}[2K==1.0\u{fffd}]52;c;QUJD\u{fffd} (MIT\u{fffd}\u{fffd} \u{fffd} License)\n",
             ""
-        )
-    );
-}
-
-#[test]
-fn discovers_empty_runtime_path_from_current_directory() {
-    let directory = tempfile::tempdir().unwrap();
-    let metadata = directory.path().join("demo-1.dist-info");
-    fs::create_dir(&metadata).unwrap();
-    fs::write(metadata.join("METADATA"), "Name: demo\nVersion: 1\n").unwrap();
-
-    let output = with_python(|python| {
-        use pyo3::prelude::PyAnyMethods as _;
-
-        let sys = pyo3::types::PyModule::import(python, "sys").unwrap();
-        let path = sys.getattr("path").unwrap();
-        let original = path.call_method0("copy").unwrap();
-        path.call_method0("clear").unwrap();
-        path.call_method1("append", ("",)).unwrap();
-        let current = std::env::current_dir().unwrap();
-        std::env::set_current_dir(directory.path()).unwrap();
-        let output = execute_with_python(python, &["--warn", "silence", "--json"]);
-        std::env::set_current_dir(current).unwrap();
-        sys.setattr("path", original).unwrap();
-        output
-    });
-
-    assert_eq!(
-        (output.code, stdout(&output), output.stderr.as_str()),
-        (
-            0,
-            concat!(
-                "[\n",
-                "    {\n",
-                "        \"package\": {\n",
-                "            \"key\": \"demo\",\n",
-                "            \"package_name\": \"demo\",\n",
-                "            \"installed_version\": \"1\"\n",
-                "        },\n",
-                "        \"dependencies\": []\n",
-                "    }\n",
-                "]\n",
-            ),
-            "",
         )
     );
 }

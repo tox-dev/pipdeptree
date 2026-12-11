@@ -806,12 +806,15 @@ fn freeze_from(working_directory: &Path) -> _pipdeptree::Execution {
 }
 
 #[rstest]
-#[case::empty(false, false, "installed==1\n")]
-#[case::absolute(true, false, "installed==1\n")]
-#[case::explicit(true, true, "checkout==1\ninstalled==1\n")]
+#[case::empty(false, false, &[], "installed==1\n")]
+#[case::absolute(true, false, &[], "installed==1\n")]
+#[case::explicit_absolute(true, true, &[], "checkout==1\ninstalled==1\n")]
+#[case::explicit_empty(false, true, &[], "checkout==1\ninstalled==1\n")]
+#[case::path_option(false, false, &["--path", "."], "checkout==1\n")]
 fn current_interpreter_skips_implicit_working_directory(
     #[case] absolute: bool,
     #[case] explicit: bool,
+    #[case] args: &[&str],
     #[case] expected: &str,
 ) {
     let environment = PackageSite::new();
@@ -829,18 +832,18 @@ fn current_interpreter_skips_implicit_working_directory(
         )
         .unwrap();
         let current = current.to_str().unwrap();
-        let mut entries = vec![
-            if absolute { current } else { "" },
-            environment.path().to_str().unwrap(),
-        ];
+        let cwd_entry = if absolute { current } else { "" };
+        let mut entries = vec![cwd_entry, environment.path().to_str().unwrap()];
         if explicit {
-            entries.push(current);
+            entries.push(cwd_entry);
         }
         let sys = python.import("sys").unwrap();
         let paths = sys.getattr("path").unwrap();
         sys.setattr("path", entries).unwrap();
 
-        let output = execute_with_python(python, &["--freeze", "--warn", "silence"]);
+        let mut options = vec!["--freeze", "--warn", "silence"];
+        options.extend_from_slice(args);
+        let output = execute_with_python(python, &options);
 
         sys.setattr("path", paths).unwrap();
         assert_eq!(
