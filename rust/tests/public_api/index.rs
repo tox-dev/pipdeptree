@@ -1381,6 +1381,30 @@ fn resolves_a_file_url_requirement_like_pip(
 }
 
 #[rstest]
+#[case::regular("file:pkg\nfile:pkg", false)]
+#[case::later_editable("file:pkg\n-e file://{abs}", true)]
+#[case::earlier_editable("-e file://{abs}\nfile:pkg", true)]
+fn coalesces_repeated_local_projects(
+    file_url_projects: FileUrlProjects,
+    #[case] template: &str,
+    #[case] editable: bool,
+) {
+    let requirements = file_url_projects.write_requirements(template);
+    let output = file_url_projects.resolve(&requirements);
+
+    assert_eq!(
+        (
+            file_url_projects.resolved(&output, editable),
+            fs::read_to_string(file_url_projects.capture())
+                .unwrap()
+                .matches("[[tool.nab.local-sources]]")
+                .count(),
+        ),
+        ((0, "", true, false), 1)
+    );
+}
+
+#[rstest]
 #[case::bare("file://example.com{abs}")]
 #[case::editable("-e file://example.com{abs}")]
 #[case::named("local @ file://example.com{abs}")]

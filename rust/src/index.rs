@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::env;
+use std::ffi::OsString;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::str::FromStr;
@@ -36,8 +37,10 @@ struct Inputs {
     requirements: Vec<String>,
     constraints: Vec<String>,
     local_sources: Vec<LocalSource>,
+    local_source_indices: HashMap<PathBuf, usize>,
     vcs_sources: Vec<VcsSource>,
     indexes: Option<Vec<Index>>,
+    resolved_files: HashMap<OsString, RequirementsFile>,
     parsed_files: HashSet<(RequirementsFile, bool)>,
     warnings: Vec<DiscoveryWarning>,
 }
@@ -349,10 +352,18 @@ fn parse_requirements_file(
         file: &path,
         line: 0,
     };
-    let file = (
-        dunce::canonicalize(&path).map_err(error)?,
-        dunce::canonicalize(location.directory())?,
-    );
+    let file = if let Some(file) = inputs.resolved_files.get(path.as_os_str()) {
+        file.clone()
+    } else {
+        let file = (
+            dunce::canonicalize(&path).map_err(error)?,
+            dunce::canonicalize(location.directory())?,
+        );
+        inputs
+            .resolved_files
+            .insert(path.as_os_str().to_owned(), file.clone());
+        file
+    };
     if stack.contains(&file) {
         return Err(Error::message(format!(
             "recursive requirements include: {}",
@@ -677,6 +688,10 @@ fn add_local_source_path(path: &Path, editable: bool, inputs: &mut Inputs) -> Re
     };
     let path = lexical_absolute(path).map_err(error)?;
     let canonical = dunce::canonicalize(&path).map_err(error)?;
+    if let Some(&index) = inputs.local_source_indices.get(&canonical) {
+        inputs.local_sources[index].editable |= editable;
+        return Ok(());
+    }
     let pyproject = canonical.join("pyproject.toml");
     if !pyproject.is_file() {
         return Err(Error::message(format!(
@@ -695,11 +710,13 @@ fn add_local_source_path(path: &Path, editable: bool, inputs: &mut Inputs) -> Re
                 path.display()
             ))
         })?;
+    let index = inputs.local_sources.len();
     inputs.local_sources.push(LocalSource {
         name,
         path: canonical.to_string_lossy().into_owned(),
         editable,
     });
+    inputs.local_source_indices.insert(canonical, index);
     Ok(())
 }
 
