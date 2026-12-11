@@ -1,3 +1,6 @@
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use crate::process::ProcessRunner;
@@ -9,12 +12,15 @@ mod shared;
 mod svn;
 
 use super::requirement_url;
-use shared::{VcsError, VcsResult, path_url, reset_stall_budget};
+use shared::{VcsError, VcsResult, owned_like, path_url, reset_stall_budget};
 
 // One backend per supported VCS. Adding a system means adding its module and one entry here; the
 // dispatch, cache reset, and innermost-root selection all iterate this slice.
 trait Vcs {
-    fn root(&self, location: &Path) -> Option<PathBuf>;
+    fn marker(&self) -> &'static str;
+    fn accepts_marker(&self, path: &Path) -> bool {
+        path.is_dir()
+    }
     fn requirement(
         &self,
         processes: &dyn ProcessRunner,
@@ -28,7 +34,14 @@ trait Vcs {
 
 const BACKENDS: &[&dyn Vcs] = &[&git::Git, &hg::Hg, &svn::Svn, &bzr::Bzr];
 
+type Checkout = Option<(PathBuf, &'static dyn Vcs)>;
+
+thread_local! {
+    static CHECKOUTS: RefCell<HashMap<OsString, Checkout>> = RefCell::new(HashMap::new());
+}
+
 pub fn reset_caches() {
+    CHECKOUTS.with_borrow_mut(HashMap::clear);
     reset_stall_budget();
     for backend in BACKENDS {
         backend.reset_cache();
@@ -41,11 +54,15 @@ pub(super) fn editable_requirement(
     package: &str,
     version: &str,
 ) -> String {
-    let roots = BACKENDS
-        .iter()
-        .filter_map(|backend| Some((backend.root(location)?, *backend)))
-        .collect::<Vec<_>>();
-    let Some((root, backend)) = innermost(roots) else {
+    let checkout = CHECKOUTS.with_borrow_mut(|cache| {
+        if let Some(checkout) = cache.get(location.as_os_str()) {
+            return checkout.clone();
+        }
+        let checkout = discover_checkout(location);
+        cache.insert(location.as_os_str().to_owned(), checkout.clone());
+        checkout
+    });
+    let Some((root, backend)) = checkout else {
         return format!(
             "# Editable install with no version control ({package}=={version})\n-e {}",
             requirement_location(location)
@@ -57,6 +74,28 @@ pub(super) fn editable_requirement(
         version,
         backend.requirement(processes, location, package, &root),
     )
+}
+
+fn discover_checkout(location: &Path) -> Checkout {
+    // A verbatim Windows path would leak into file URLs and is no path git can open.
+    let location = dunce::canonicalize(location).ok()?;
+    let mut rejected = [false; BACKENDS.len()];
+    for directory in location.ancestors() {
+        for (index, backend) in BACKENDS.iter().enumerate().rev() {
+            if rejected[index] {
+                continue;
+            }
+            let candidate = directory.join(backend.marker());
+            if backend.accepts_marker(&candidate) {
+                // An outer checkout of this backend cannot bypass a refused inner marker.
+                rejected[index] = !owned_like(&candidate, &location);
+                if !rejected[index] {
+                    return Some((directory.to_path_buf(), *backend));
+                }
+            }
+        }
+    }
+    None
 }
 
 fn format_result(location: &Path, package: &str, version: &str, result: VcsResult) -> String {
@@ -99,10 +138,4 @@ fn requirement_location(location: &Path) -> String {
         .ok()
         .and_then(|path| path_url(&path))
         .unwrap_or(encoded)
-}
-
-fn innermost(roots: Vec<(PathBuf, &dyn Vcs)>) -> Option<(PathBuf, &dyn Vcs)> {
-    roots
-        .into_iter()
-        .max_by_key(|(root, _)| root.as_os_str().len())
 }

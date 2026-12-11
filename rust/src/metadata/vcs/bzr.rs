@@ -4,14 +4,14 @@ use crate::process::ProcessRunner;
 
 use super::shared::{
     CommandError, ExitStatusPolicy, VcsError, VcsRequirement, VcsResult, build_requirement,
-    command, marker_root, normalize_local_remote,
+    command, normalize_local_remote,
 };
 
 pub(super) struct Bzr;
 
 impl super::Vcs for Bzr {
-    fn root(&self, location: &Path) -> Option<std::path::PathBuf> {
-        marker_root(location, ".bzr", Path::is_dir)
+    fn marker(&self) -> &'static str {
+        ".bzr"
     }
 
     fn requirement(

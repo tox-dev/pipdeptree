@@ -117,6 +117,50 @@ fn reports_timed_out_marker_lookups(
 }
 
 #[test]
+fn reuses_checkout_discovery_only_within_one_freeze() {
+    let repository = tempfile::tempdir().unwrap();
+    git_checkout(repository.path(), COMMIT);
+    let bazaar = repository.path().join(".bzr");
+    fs::create_dir(&bazaar).unwrap();
+    let site = editable_site(repository.path());
+    write_editable(&site, "other", repository.path());
+    let mut processes = MockProcesses::new();
+    processes
+        .expect_run()
+        .withf(|request| request.program == "bzr" && request.args == ["info"])
+        .once()
+        .return_once(move |_| {
+            fs::remove_dir(bazaar).unwrap();
+            Ok(process_output("parent branch: https://example.com/bzr"))
+        });
+    expect_process(
+        &mut processes,
+        "bzr",
+        &["info"],
+        Ok(process_output("parent branch: https://example.com/bzr")),
+    );
+    processes
+        .expect_run()
+        .withf(|request| request.program == "bzr" && request.args == ["revno"])
+        .times(2)
+        .returning(|_| Ok(process_output("42")));
+    expect_git_remotes(
+        &mut processes,
+        repository.path(),
+        Ok(process_output("remote.origin.url https://example.com/git")),
+    );
+
+    assert_eq!(
+        (freeze(&site, &processes), freeze(&site, &processes)),
+        (
+            "-e bzr+https://example.com/bzr@42#egg=demo\n-e bzr+https://example.com/bzr@42#egg=other\n"
+                .to_string(),
+            format!("-e git+https://example.com/git@{COMMIT}#egg=demo\n-e git+https://example.com/git@{COMMIT}#egg=other\n")
+        )
+    );
+}
+
+#[test]
 fn stops_vcs_lookups_after_two_timeouts() {
     let repositories = [(); 3].map(|()| tempfile::tempdir().unwrap());
     let site = PackageSite::new();
