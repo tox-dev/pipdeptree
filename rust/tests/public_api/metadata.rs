@@ -238,7 +238,7 @@ fn counts_files_of_a_distribution_linked_into_the_site() {
     fs::write(real_metadata.join("METADATA"), "Name: demo\nVersion: 1\n").unwrap();
     fs::write(
         real_metadata.join("RECORD"),
-        "demo.py,,\n../../../bin/demo,,\n",
+        "demo.py,,\n../../../bin/demo,,\ndemo.py,,\n",
     )
     .unwrap();
     fs::write(real_site.join("demo.py"), "data").unwrap();
@@ -255,7 +255,7 @@ fn counts_files_of_a_distribution_linked_into_the_site() {
     )
     .unwrap();
 
-    assert_eq!(size_raw(&site), json!(8));
+    assert_eq!(size_raw(&site), json!(12));
 }
 
 #[rstest]
