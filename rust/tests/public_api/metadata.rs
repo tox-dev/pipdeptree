@@ -426,12 +426,22 @@ fn discovers_symlinked_distributions() {
     fs::create_dir(&metadata).unwrap();
     fs::write(metadata.join("METADATA"), "Name: beta\nVersion: 2\n").unwrap();
     std::os::unix::fs::symlink(&metadata, site.path().join("beta-2.dist-info")).unwrap();
+    std::os::unix::fs::symlink(&metadata, site.path().join("alias.dist-info")).unwrap();
 
-    let output = execute_in(&site, &["--json"]);
+    let output = execute(&[
+        "--path",
+        site.path().to_str().unwrap(),
+        "--warn",
+        "suppress",
+    ]);
 
     assert_eq!(
-        (output.code, visible_names(&output)),
-        (0, vec!["beta".to_string()])
+        (
+            output.code,
+            stdout(&output),
+            output.stderr.matches("  beta ").count()
+        ),
+        (0, "beta==2\n", 1)
     );
 }
 
