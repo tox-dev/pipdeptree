@@ -6,6 +6,56 @@
 
 .. towncrier release notes start
 
+.. _release-4-2-20:
+
+*********************
+ 4.2.20 (2026-12-11)
+*********************
+
+.. _release-4-2-20-fixed:
+
+Fixed
+-----
+
+- A top-level ``msvcrt.py`` or ``org`` module installed next to pipdeptree no longer runs inside it: the command line
+  uses ``webbrowser`` only to open a Graphviz image, and resolves its imports from the interpreter's own library while
+  it does, and ``import pipdeptree`` no longer imports ``dataclasses``, which looks for ``org`` on Python 3.11
+  (:pr:`952`) by :user:`gaborbernat`.
+- Ignore an ``.egg-link`` file whose first line is longer than any path the platform allows (4096 bytes, or 32,767
+  UTF-16 units on Windows), as an unreadable one already is, so its package freezes as a version pin. Discovery kept the
+  first line of every ``.egg-link`` in memory until it finished, and hard links to one file with a long first line
+  multiplied that to hundreds of MiB (:pr:`950`) by :user:`gaborbernat`.
+- Report dependencies whose project name ends in a separator as invalid, including when extras, a version specifier or a
+  URL follow the name. Previously, a requirement such as ``broken_[feature]`` could stop pipdeptree with a traceback
+  (:pr:`955`) by :user:`levox00` and :user:`gaborbernat`.
+- The ``licenses`` row of a text or rich ``--summary`` now shows a license whose text could read as more than one entry,
+  such as ``MIT): 5, (GPL``, as one quoted entry with its real count, written as its key in ``--summary -o json``. A
+  license is quoted when it holds any non-ASCII character, when its parentheses do not pair up, or when it holds ``,
+  (``, a ``:`` after a ``)``, or a tab. The JSON output is unchanged (:pr:`946`) by :user:`gaborbernat`.
+- The ``text``, ``rich``, ``freeze`` and ``json-tree`` trees now list the dependencies an extra adds when a package
+  requests that extra of itself, as ``dask[complete]`` does, instead of leaving them out of the output. With
+  ``--depth``, a dependency cycle that closes on the last level shown no longer expands its package a second time
+  further down. A package whose extras request each other in a chain now nests one level per extra, so a chain of more
+  than 200 such extras stops with the 200-level error, as a chain of more than 200 packages does; ``--output json``
+  still renders it (:pr:`951`) by :user:`gaborbernat`.
+- ``--summary`` now uses the lower bound of a ``~=`` ``Requires-Python`` specifier when it computes
+  ``min_requires_python``. Before, a package declaring ``Requires-Python: ~=3.13`` was ignored, so the summary reported
+  ``n/a`` or a floor below what the installed packages require (:pr:`953`) by :user:`levox00`.
+- ``-o cyclonedx-json`` now writes ``Project-URL``, ``Home-page`` and ``Download-URL`` values as RFC 3986 URIs, so the
+  SBOM passes CycloneDX validation: ``|``, ``[``, ``]``, ``^``, ``{``, ``}``, ``\``, backticks, a second ``#`` and a
+  ``%`` that starts no escape are percent-encoded outside the host, as in ``https://example.org/?q=a%7Cb`` or
+  ``https://example.org/100%25``. A value that still is not a URI after that, such as ``see: the docs``, is left out
+  (:pr:`947`) by :user:`gaborbernat`.
+- ``-o mermaid`` now renames the node id of a package whose name Mermaid would read as starting with a keyword, such as
+  ``class-resolver``, ``end-user``, ``graph-notebook``, ``0end`` or ``href``. Before, one such package, installed or
+  only required, made the whole diagram fail to parse (:pr:`948`) by :user:`gaborbernat`.
+- ``from-index --requirements`` now follows a path through a symbolic link the way pip does. Errors and warnings name
+  the requirements file or local source by the path as written, such as ``current/extra.txt:1: invalid requirement``,
+  instead of the path the link points to. Relative ``-r``, ``-c`` and local source paths in a file reached through a
+  link resolve against the link's directory, and ``..`` in an include is applied to the written path before links are
+  followed. A missing include now names the file instead of printing only the operating system error (:pr:`949`) by
+  :user:`gaborbernat`.
+
 .. _release-4-2-19:
 
 *********************
