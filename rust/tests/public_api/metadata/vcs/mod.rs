@@ -117,6 +117,69 @@ fn reports_timed_out_marker_lookups(
 }
 
 #[test]
+fn checks_checkout_markers_again_before_freezing_the_next_editable() {
+    let repository = tempfile::tempdir().unwrap();
+    git_checkout(repository.path(), COMMIT);
+    let bazaar = repository.path().join(".bzr");
+    fs::create_dir(&bazaar).unwrap();
+    let site = editable_site(repository.path());
+    write_editable(&site, "other", repository.path());
+    let mut processes = MockProcesses::new();
+    processes
+        .expect_run()
+        .withf(|request| request.program == "bzr" && request.args == ["info"])
+        .once()
+        .return_once(move |_| {
+            fs::remove_dir(bazaar).unwrap();
+            Ok(process_output("parent branch: https://example.com/bzr"))
+        });
+    expect_process(&mut processes, "bzr", &["revno"], Ok(process_output("42")));
+    expect_git_remotes(
+        &mut processes,
+        repository.path(),
+        Ok(process_output("remote.origin.url https://example.com/git")),
+    );
+
+    assert_eq!(
+        freeze(&site, &processes),
+        format!(
+            "-e bzr+https://example.com/bzr@42#egg=demo\n-e git+https://example.com/git@{COMMIT}#egg=other\n"
+        ),
+    );
+}
+
+#[test]
+fn checks_again_for_missing_checkouts_on_the_next_freeze() {
+    let repository = tempfile::tempdir().unwrap();
+    let site = editable_site(repository.path());
+    write_editable(&site, "other", repository.path());
+
+    let before = freeze(&site, &MockProcesses::new());
+
+    git_checkout(repository.path(), COMMIT);
+    let mut processes = MockProcesses::new();
+    expect_git_remotes(
+        &mut processes,
+        repository.path(),
+        Ok(process_output("remote.origin.url https://example.com/git")),
+    );
+
+    assert_eq!(
+        (before, freeze(&site, &processes)),
+        (
+            format!(
+                "# Editable install with no version control (demo==1)\n-e {dir}/\n\
+                 # Editable install with no version control (other==1)\n-e {dir}/\n",
+                dir = repository.path().display(),
+            ),
+            format!(
+                "-e git+https://example.com/git@{COMMIT}#egg=demo\n-e git+https://example.com/git@{COMMIT}#egg=other\n"
+            ),
+        )
+    );
+}
+
+#[test]
 fn stops_vcs_lookups_after_two_timeouts() {
     let repositories = [(); 3].map(|()| tempfile::tempdir().unwrap());
     let site = PackageSite::new();

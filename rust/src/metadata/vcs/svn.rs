@@ -5,15 +5,14 @@ use crate::metadata::read_bounded;
 use crate::process::ProcessRunner;
 
 use super::shared::{
-    CommandError, ExitStatusPolicy, VcsError, VcsRequirement, VcsResult, build_requirement,
-    command, marker_root,
+    CommandError, ExitStatusPolicy, VcsError, VcsRequirement, VcsResult, build_requirement, command,
 };
 
 pub(super) struct Svn;
 
 impl super::Vcs for Svn {
-    fn root(&self, location: &Path) -> Option<std::path::PathBuf> {
-        marker_root(location, ".svn", Path::is_dir)
+    fn marker(&self) -> &'static str {
+        ".svn"
     }
 
     fn requirement(

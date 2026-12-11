@@ -11,7 +11,7 @@ use crate::process::ProcessRunner;
 
 use super::shared::{
     CommandError, ExitStatusPolicy, VcsError, VcsRequirement, VcsResult, build_requirement,
-    command, local_path, marker_root, path_url,
+    command, local_path, path_url,
 };
 
 pub(super) struct Git;
@@ -30,8 +30,12 @@ thread_local! {
 // another directory, so the output would reveal which paths exist outside the checkout. The root,
 // HEAD and refs are therefore read as data, and git only parses the config file without includes.
 impl super::Vcs for Git {
-    fn root(&self, location: &Path) -> Option<PathBuf> {
-        marker_root(location, ".git", is_git_marker)
+    fn marker(&self) -> &'static str {
+        ".git"
+    }
+
+    fn accepts_marker(&self, path: &Path) -> bool {
+        is_git_marker(path)
     }
 
     fn requirement(

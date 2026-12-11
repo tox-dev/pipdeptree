@@ -5,15 +5,19 @@ use crate::metadata::read_bounded;
 use crate::process::ProcessRunner;
 
 use super::shared::{
-    ExitStatusPolicy, VcsError, VcsRequirement, VcsResult, build_requirement, command, marker_root,
+    ExitStatusPolicy, VcsError, VcsRequirement, VcsResult, build_requirement, command,
     normalize_local_remote,
 };
 
 pub(super) struct Hg;
 
 impl super::Vcs for Hg {
-    fn root(&self, location: &Path) -> Option<std::path::PathBuf> {
-        marker_root(location, ".hg", Path::exists)
+    fn marker(&self) -> &'static str {
+        ".hg"
+    }
+
+    fn accepts_marker(&self, path: &Path) -> bool {
+        path.exists()
     }
 
     fn requirement(
