@@ -81,17 +81,19 @@ fn discover_checkout(location: &Path) -> Checkout {
     let location = dunce::canonicalize(location).ok()?;
     let mut rejected = [false; BACKENDS.len()];
     for directory in location.ancestors() {
-        for (index, backend) in BACKENDS.iter().enumerate().rev() {
-            if rejected[index] {
-                continue;
-            }
+        for (rejected, backend) in rejected
+            .iter_mut()
+            .zip(BACKENDS)
+            .rev()
+            .filter(|(rejected, _)| !**rejected)
+        {
             let candidate = directory.join(backend.marker());
-            if backend.accepts_marker(&candidate) {
-                // An outer checkout of this backend cannot bypass a refused inner marker.
-                rejected[index] = !owned_like(&candidate, &location);
-                if !rejected[index] {
-                    return Some((directory.to_path_buf(), *backend));
-                }
+            let marked = backend.accepts_marker(&candidate);
+            let trusted = marked && owned_like(&candidate, &location);
+            // An outer checkout of this backend cannot bypass a refused inner marker.
+            *rejected = marked && !trusted;
+            if trusted {
+                return Some((directory.to_path_buf(), *backend));
             }
         }
     }
