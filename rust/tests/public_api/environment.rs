@@ -805,6 +805,51 @@ fn freeze_from(working_directory: &Path) -> _pipdeptree::Execution {
     })
 }
 
+#[rstest]
+#[case::empty(false, false, "installed==1\n")]
+#[case::absolute(true, false, "installed==1\n")]
+#[case::explicit(true, true, "checkout==1\ninstalled==1\n")]
+fn current_interpreter_skips_implicit_working_directory(
+    #[case] absolute: bool,
+    #[case] explicit: bool,
+    #[case] expected: &str,
+) {
+    let environment = PackageSite::new();
+    environment.write("installed-1.dist-info", "Name: installed\nVersion: 1\n");
+    with_python(|python| {
+        let current = std::env::current_dir().unwrap();
+        let metadata = tempfile::Builder::new()
+            .prefix("checkout-")
+            .suffix(".dist-info")
+            .tempdir_in(&current)
+            .unwrap();
+        fs::write(
+            metadata.path().join("METADATA"),
+            "Name: checkout\nVersion: 1\n",
+        )
+        .unwrap();
+        let current = current.to_str().unwrap();
+        let mut entries = vec![
+            if absolute { current } else { "" },
+            environment.path().to_str().unwrap(),
+        ];
+        if explicit {
+            entries.push(current);
+        }
+        let sys = python.import("sys").unwrap();
+        let paths = sys.getattr("path").unwrap();
+        sys.setattr("path", entries).unwrap();
+
+        let output = execute_with_python(python, &["--freeze", "--warn", "silence"]);
+
+        sys.setattr("path", paths).unwrap();
+        assert_eq!(
+            (output.code, stdout(&output), output.stderr.as_str()),
+            (0, expected, "")
+        );
+    });
+}
+
 #[test]
 fn query_ignores_distributions_in_working_directory() {
     let directory = tempfile::tempdir().unwrap();

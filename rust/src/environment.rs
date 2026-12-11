@@ -208,7 +208,16 @@ impl InterpreterInfo {
             serde_json::from_str(&encoded).map_err(|error| PyValueError::new_err(error.to_string()))
         })();
         sys.setattr("path", &reported_paths)?;
-        info
+        let mut info: Self = info?;
+        // Python prepends the working directory for -m and an empty entry for -c and the REPL.
+        if !sys.getattr("flags")?.getattr("safe_path")?.is_truthy()?
+            && info.paths.first().is_some_and(|path| {
+                path.as_os_str().is_empty() || env::current_dir().is_ok_and(|cwd| cwd == *path)
+            })
+        {
+            info.paths.remove(0);
+        }
+        Ok(info)
     }
 
     fn query(processes: &dyn ProcessRunner, interpreter: &Path) -> Result<Self, Error> {
