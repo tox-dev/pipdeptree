@@ -1,5 +1,5 @@
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::HashSet;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -34,14 +34,12 @@ trait Vcs {
 
 const BACKENDS: &[&dyn Vcs] = &[&git::Git, &hg::Hg, &svn::Svn, &bzr::Bzr];
 
-type Checkout = Option<(PathBuf, &'static dyn Vcs)>;
-
 thread_local! {
-    static CHECKOUTS: RefCell<HashMap<OsString, Checkout>> = RefCell::new(HashMap::new());
+    static MISSING_CHECKOUTS: RefCell<HashSet<OsString>> = RefCell::new(HashSet::new());
 }
 
 pub fn reset_caches() {
-    CHECKOUTS.with_borrow_mut(HashMap::clear);
+    MISSING_CHECKOUTS.with_borrow_mut(HashSet::clear);
     reset_stall_budget();
     for backend in BACKENDS {
         backend.reset_cache();
@@ -54,12 +52,15 @@ pub(super) fn editable_requirement(
     package: &str,
     version: &str,
 ) -> String {
-    let checkout = CHECKOUTS.with_borrow_mut(|cache| {
-        if let Some(checkout) = cache.get(location.as_os_str()) {
-            return checkout.clone();
+    // VCS commands use the live checkout, so its marker and ownership must be checked each time.
+    let checkout = MISSING_CHECKOUTS.with_borrow_mut(|missing| {
+        if missing.contains(location.as_os_str()) {
+            return None;
         }
         let checkout = discover_checkout(location);
-        cache.insert(location.as_os_str().to_owned(), checkout.clone());
+        if checkout.is_none() {
+            missing.insert(location.as_os_str().to_owned());
+        }
         checkout
     });
     let Some((root, backend)) = checkout else {
@@ -76,7 +77,7 @@ pub(super) fn editable_requirement(
     )
 }
 
-fn discover_checkout(location: &Path) -> Checkout {
+fn discover_checkout(location: &Path) -> Option<(PathBuf, &'static dyn Vcs)> {
     // A verbatim Windows path would leak into file URLs and is no path git can open.
     let location = dunce::canonicalize(location).ok()?;
     let mut rejected = [false; BACKENDS.len()];
