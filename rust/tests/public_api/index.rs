@@ -1181,6 +1181,14 @@ fn reports_missing_resolver_module() {
     "invalid local file URL: file://example.com/demo"
 )]
 #[case::undecodable_bare_file_url(&["from-index", "file:%FF"], "invalid local file URL: file:%FF")]
+#[case::bare_name_separator(
+    &["from-index", "broken_"],
+    "Package name must end with an alphanumeric character, not '_'"
+)]
+#[case::name_separator_before_extras(
+    &["from-index", "broken_[feature]"],
+    "Package name must end with an alphanumeric character, not '_'"
+)]
 #[case::malformed_named_source(
     &["from-index", "demo @ file://[invalid"],
     "invalid IPv6"
@@ -1508,6 +1516,7 @@ fn rejects_requirements_includes_nested_past_the_limit() {
 
 #[rstest]
 #[case::included("-r netrc\n", "netrc", 2)]
+#[case::name_separator("broken_[x]\n", "requirements.txt", 1)]
 #[case::marker("parent; python_version >> '3'\n", "requirements.txt", 1)]
 #[case::continued("parent>=1\nnot a valid \\\n  requirement\n", "requirements.txt", 2)]
 #[case::trailing("not a valid requirement !!! \\", "requirements.txt", 1)]

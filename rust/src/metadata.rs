@@ -11,6 +11,7 @@ use std::str::FromStr;
 use std::sync::OnceLock;
 
 use pep508_rs::pep440_rs::Version;
+use pep508_rs::{Pep508Error, Pep508Url, Requirement};
 
 use crate::Error;
 use crate::marker::split_requirement;
@@ -766,6 +767,20 @@ pub fn oversized_requirement(raw: &str) -> bool {
         || url
             .split(|character: char| !character.is_whitespace())
             .any(|run| run.chars().count() > MAX_WHITESPACE_RUN)
+}
+
+// pep508_rs 0.9.2 diagnoses a trailing name separator only at end of input (konstin/pep508_rs#24).
+pub fn parse_specifier<T: Pep508Url>(specifier: &str) -> Result<Requirement<T>, Pep508Error<T>> {
+    let name = specifier.trim_start().split_once(|character: char| {
+        !(character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_'))
+    });
+    let input = name
+        .filter(|(name, _)| {
+            name.starts_with(|character: char| character.is_ascii_alphanumeric())
+                && name.ends_with(['.', '-', '_'])
+        })
+        .map_or(specifier, |(name, _)| name);
+    Requirement::from_str(input)
 }
 
 // Package strings reach terminals, which act on ESC, BEL, CR and C1 sequences, and `dot`, which
