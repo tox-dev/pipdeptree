@@ -1,8 +1,10 @@
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use tempfile::TempDir;
 
@@ -19,10 +21,12 @@ pub(super) struct Git;
 // Every editable in a monorepo shares the repository's remote and HEAD; resolve them once per
 // root. The cache is thread-local and cleared per run, so a long-lived host process (a notebook
 // kernel calling the engine repeatedly) never serves a stale commit.
-type RootInfo = Result<(String, String), VcsError>;
+type RootInfo = Result<(Rc<str>, String), VcsError>;
+type ConfigRemote = Result<Rc<str>, VcsError>;
 
 thread_local! {
     static ROOT_INFO: RefCell<HashMap<PathBuf, RootInfo>> = RefCell::new(HashMap::new());
+    static CONFIG_REMOTES: RefCell<HashMap<PathBuf, ConfigRemote>> = RefCell::new(HashMap::new());
 }
 
 // The checkout comes from package metadata, and git applies its config before answering any
@@ -51,6 +55,10 @@ impl super::Vcs for Git {
             Ok(info) => info,
             Err(error) => return VcsResult::error("git", error),
         };
+        // A relative remote uses the worktree root even when its config is shared.
+        let Some(remote) = normalize_remote(&remote, root) else {
+            return VcsResult::error("git", VcsError::InvalidRemote);
+        };
         build_requirement(VcsRequirement {
             vcs: "git",
             remote: &remote,
@@ -65,6 +73,7 @@ impl super::Vcs for Git {
 
     fn reset_cache(&self) {
         ROOT_INFO.with_borrow_mut(HashMap::clear);
+        CONFIG_REMOTES.with_borrow_mut(HashMap::clear);
     }
 }
 
@@ -84,11 +93,18 @@ fn is_git_marker(marker: &Path) -> bool {
 fn root_info(processes: &dyn ProcessRunner, root: &Path) -> RootInfo {
     let git_dir = git_dir(root).ok_or(VcsError::NoRemote)?;
     let common_dir = common_dir(&git_dir);
-    let remote = match remote(processes, &common_dir.join("config")) {
-        Ok(Some(remote)) => remote,
-        Ok(None) => return Err(VcsError::NoRemote),
-        Err(error) => return Err(error.into()),
-    };
+    let config = common_dir.join("config");
+    let key = dunce::canonicalize(&config).map_err(|_| VcsError::NoRemote)?;
+    let remote = CONFIG_REMOTES.with_borrow_mut(|cache| {
+        cache
+            .entry(key)
+            .or_insert_with(|| {
+                remote(processes, &config)?
+                    .map(Rc::from)
+                    .ok_or(VcsError::NoRemote)
+            })
+            .clone()
+    })?;
     let commit = if git_dir == common_dir
         && let Some(tables) = data_file(&git_dir, "reftable/tables.list")
     {
@@ -96,9 +112,7 @@ fn root_info(processes: &dyn ProcessRunner, root: &Path) -> RootInfo {
     } else {
         head_commit(&git_dir, &common_dir).ok_or(VcsError::NoRemote)?
     };
-    normalize_remote(&remote, root)
-        .map(|remote| (remote, commit))
-        .ok_or(VcsError::InvalidRemote)
+    Ok((remote, commit))
 }
 
 // A linked worktree or submodule has a `.git` file naming its git directory.
@@ -259,20 +273,21 @@ fn data_file(directory: &Path, name: &str) -> Option<String> {
 
 // The inspected repository's config chooses the remote, so classify it by syntax alone: probing the
 // path would let the output reveal which files exist outside the repository and where links lead.
-fn normalize_remote(value: &str, root: &Path) -> Option<String> {
+fn normalize_remote<'value>(value: &'value str, root: &Path) -> Option<Cow<'value, str>> {
     if value.contains("://") {
-        return Some(value.to_string());
+        return Some(Cow::Borrowed(value));
     }
     if local_path(value)
         && let Some(url) = path_url(Path::new(value))
     {
-        return Some(url);
+        return Some(Cow::Owned(url));
     }
     // Like git, read a colon ahead of the first slash as host:path rather than a relative path.
     match value.split_once(':') {
         Some((host, _)) if !host.contains('/') => scp_remote(value),
         _ => path_url(&root.join(value)),
     }
+    .map(Cow::Owned)
 }
 
 fn scp_remote(value: &str) -> Option<String> {

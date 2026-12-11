@@ -4,8 +4,8 @@ use std::path::Path;
 use _pipdeptree::{ProcessError, ProcessOutput};
 use rstest::rstest;
 
-use super::super::super::common::{MockProcesses, process_output};
-use super::{COMMIT, editable_site, expect_git_remotes, freeze, git_checkout};
+use super::super::super::common::{MockProcesses, PackageSite, process_output};
+use super::{COMMIT, editable_site, expect_git_remotes, freeze, git_checkout, write_editable};
 
 #[test]
 fn freezes_editable_git_subdirectories() {
@@ -165,6 +165,48 @@ fn reads_linked_worktrees_from_the_common_git_directory(
     assert_eq!(
         freeze(&site, &processes),
         format!("-e git+https://example.com/repo@{COMMIT}#egg=demo\n")
+    );
+}
+
+#[test]
+fn reads_shared_git_config_once_for_two_worktrees() {
+    let directory = tempfile::tempdir().unwrap();
+    let main = directory.path().join("main");
+    let feature = directory.path().join("feature");
+    let private = main.join(".git/worktrees/feature");
+    let feature_commit = "123456789abcdef0123456789abcdef012345678";
+    git_checkout(&main, COMMIT);
+    fs::create_dir(&feature).unwrap();
+    fs::create_dir_all(&private).unwrap();
+    fs::write(
+        feature.join(".git"),
+        "gitdir: ../main/.git/worktrees/feature\n",
+    )
+    .unwrap();
+    fs::write(private.join("HEAD"), feature_commit).unwrap();
+    fs::write(private.join("commondir"), "../..\n").unwrap();
+
+    let site = PackageSite::new();
+    write_editable(&site, "alpha", &main);
+    write_editable(&site, "beta", &feature);
+    let mut processes = MockProcesses::new();
+    expect_git_remotes(
+        &mut processes,
+        &main,
+        Ok(process_output("remote.origin.url upstream")),
+    );
+
+    assert_eq!(
+        freeze(&site, &processes),
+        format!(
+            "-e git+{main_remote}@{COMMIT}#egg=alpha\n-e git+{feature_remote}@{feature_commit}#egg=beta\n",
+            main_remote =
+                url::Url::from_file_path(dunce::canonicalize(main).unwrap().join("upstream"))
+                    .unwrap(),
+            feature_remote =
+                url::Url::from_file_path(dunce::canonicalize(feature).unwrap().join("upstream"))
+                    .unwrap(),
+        )
     );
 }
 
