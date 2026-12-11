@@ -768,6 +768,20 @@ pub fn oversized_requirement(raw: &str) -> bool {
             .any(|run| run.chars().count() > MAX_WHITESPACE_RUN)
 }
 
+// pep508_rs's name parser and `PackageName` agree on a name ending in a separator only when it ends
+// the text: there the parser reports it, but with anything after it (`broken_[feature]`,
+// `broken_>=1`) it hands `broken_` to `PackageName::new` and panics when that rejects it. Such a
+// name is invalid PEP 508, so callers treat it as an invalid requirement before parsing.
+pub fn name_ends_with_separator(requirement: &str) -> bool {
+    requirement
+        .trim_start()
+        .split(|character: char| {
+            !(character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_'))
+        })
+        .next()
+        .is_some_and(|name| name.ends_with(['.', '-', '_']))
+}
+
 // Package strings reach terminals, which act on ESC, BEL, CR and C1 sequences, and `dot`, which
 // stops reading a line at NUL. U+FFFD keeps the tampering visible where dropping the character
 // would hide it.
