@@ -364,6 +364,7 @@ fn limits_metadata_name_and_version_length(
     unix,
     case::device(|metadata: &Path| std::os::unix::fs::symlink("/dev/zero", metadata).unwrap())
 )]
+#[case::missing(|_: &Path| {})]
 #[case::oversized_headers(|metadata: &Path| {
     fs::write(metadata, "Name: demo\nVersion: 1\nDescription: ").unwrap();
     fs::OpenOptions::new().append(true).open(metadata).unwrap().set_len((16 << 20) + 1).unwrap();
@@ -577,6 +578,7 @@ fn metadata_sites() -> (PackageSite, PackageSite) {
     let first = PackageSite::new();
     first.write("demo-1.dist-info", "Name: demo\nVersion: 1\n");
     first.write_file("file.egg-info", "Name: file\nVersion: 1\n");
+    first.write_file("regular.dist-info", "Name: nonpackage\nVersion: 1\n");
     first.write_file("leading.egg-info", " folded\nName: leading\nVersion: 1\n");
     let egg = first.path().join("egg.egg-info");
     fs::create_dir(&egg).unwrap();
