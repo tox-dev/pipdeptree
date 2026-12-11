@@ -12,8 +12,6 @@ pub enum Error {
     Io(#[from] std::io::Error),
     #[error("{0}")]
     Json(#[from] serde_json::Error),
-    #[error("{0}")]
-    Toml(#[from] toml::de::Error),
     // Python exceptions from the resolver can quote index metadata.
     #[error("{}", printable_lines(&.0.to_string()))]
     Python(#[from] pyo3::PyErr),
@@ -26,5 +24,17 @@ impl Error {
 
     pub fn usage(message: impl Into<String>) -> Self {
         Self::Usage(message.into())
+    }
+
+    // The parser's Display includes the entire source line.
+    pub(crate) fn malformed_toml(content: &str, error: &toml::de::Error) -> Self {
+        let before = &content[..error.span().map_or(0, |span| span.start)];
+        let line_start = before.rfind('\n').map_or(0, |index| index + 1);
+        Self::message(format!(
+            "malformed TOML at line {}, column {}: {}",
+            before.matches('\n').count() + 1,
+            before[line_start..].chars().count() + 1,
+            error.message()
+        ))
     }
 }
