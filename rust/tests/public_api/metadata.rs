@@ -364,6 +364,7 @@ fn limits_metadata_name_and_version_length(
     unix,
     case::device(|metadata: &Path| std::os::unix::fs::symlink("/dev/zero", metadata).unwrap())
 )]
+#[case::missing(|_: &Path| {})]
 #[case::oversized_headers(|metadata: &Path| {
     fs::write(metadata, "Name: demo\nVersion: 1\nDescription: ").unwrap();
     fs::OpenOptions::new().append(true).open(metadata).unwrap().set_len((16 << 20) + 1).unwrap();
@@ -426,12 +427,22 @@ fn discovers_symlinked_distributions() {
     fs::create_dir(&metadata).unwrap();
     fs::write(metadata.join("METADATA"), "Name: beta\nVersion: 2\n").unwrap();
     std::os::unix::fs::symlink(&metadata, site.path().join("beta-2.dist-info")).unwrap();
+    std::os::unix::fs::symlink(&metadata, site.path().join("alias.dist-info")).unwrap();
 
-    let output = execute_in(&site, &["--json"]);
+    let output = execute(&[
+        "--path",
+        site.path().to_str().unwrap(),
+        "--warn",
+        "suppress",
+    ]);
 
     assert_eq!(
-        (output.code, visible_names(&output)),
-        (0, vec!["beta".to_string()])
+        (
+            output.code,
+            stdout(&output),
+            output.stderr.matches("  beta ").count()
+        ),
+        (0, "beta==2\n", 1)
     );
 }
 
@@ -567,6 +578,7 @@ fn metadata_sites() -> (PackageSite, PackageSite) {
     let first = PackageSite::new();
     first.write("demo-1.dist-info", "Name: demo\nVersion: 1\n");
     first.write_file("file.egg-info", "Name: file\nVersion: 1\n");
+    first.write_file("regular.dist-info", "Name: nonpackage\nVersion: 1\n");
     first.write_file("leading.egg-info", " folded\nName: leading\nVersion: 1\n");
     let egg = first.path().join("egg.egg-info");
     fs::create_dir(&egg).unwrap();
