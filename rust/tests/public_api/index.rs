@@ -1206,6 +1206,31 @@ fn rejects_invalid_index_arguments(#[case] args: &[&str], #[case] expected: &str
     );
 }
 
+#[test]
+fn rejects_a_requirements_include_that_names_a_directory() {
+    let directory = tempdir().unwrap();
+    fs::create_dir(directory.path().join("packages")).unwrap();
+    let requirements = directory.path().join("requirements.txt");
+    fs::write(&requirements, "-r packages\n").unwrap();
+
+    let output = execute(&[
+        "from-index",
+        "--requirements",
+        requirements.to_str().unwrap(),
+    ]);
+
+    assert_eq!(
+        (output.code, output.stderr),
+        (
+            1,
+            format!(
+                "requirements file {}: not a regular file\n",
+                directory.path().join("packages").display()
+            )
+        )
+    );
+}
+
 #[rstest]
 #[case::recursive(InvalidSource::Recursive, "recursive requirements include")]
 #[case::constraint_source(

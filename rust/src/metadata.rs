@@ -674,31 +674,64 @@ fn path_warnings(
     warnings
 }
 
+pub fn read_input(path: &Path) -> io::Result<String> {
+    read_limited(open_input(path)?)
+}
+
+pub fn check_input(path: &Path) -> io::Result<()> {
+    let mut reader = open_input(path)?;
+    io::copy(&mut reader, &mut io::sink())?;
+    check_limit(&reader)
+}
+
+fn open_input(path: &Path) -> io::Result<io::Take<fs::File>> {
+    let size = regular_size(&fs::metadata(path)?)?;
+    let mut options = fs::File::options();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+
+        // A pipe swapped in after the metadata lookup must not block the open.
+        options.custom_flags(libc::O_NONBLOCK);
+    }
+    let file = options.open(path)?;
+    let size = size.min(regular_size(&file.metadata()?)?);
+    Ok(io::Read::take(file, size.saturating_add(1)))
+}
+
+fn regular_size(metadata: &fs::Metadata) -> io::Result<u64> {
+    metadata
+        .is_file()
+        .then_some(metadata.len())
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "not a regular file"))
+}
+
 fn read_bounded(path: &Path) -> io::Result<String> {
-    let mut reader = open_bounded(path)?;
+    read_limited(open_bounded(path)?)
+}
+
+fn read_limited(mut reader: io::Take<fs::File>) -> io::Result<String> {
     let mut content = String::new();
     io::Read::read_to_string(&mut reader, &mut content)?;
+    check_limit(&reader)?;
+    Ok(content)
+}
+
+fn check_limit(reader: &io::Take<fs::File>) -> io::Result<()> {
     if reader.limit() == 0 {
         return Err(io::Error::new(
             io::ErrorKind::FileTooLarge,
             "file too large",
         ));
     }
-    Ok(content)
+    Ok(())
 }
 
-// Files under site-packages and in a checkout come from whoever built or unpacked them. Opening a
-// FIFO blocks until another process opens it for writing, so check before opening. The cap stops a
-// file with no end, such as a link to /dev/zero, or a huge one from being read whole; older
-// PKG-INFO files fold the whole description into a header, so it leaves room for a long one.
+// Older PKG-INFO files fold the whole description into a header.
 fn open_bounded(path: &Path) -> io::Result<io::Take<fs::File>> {
     const MAX_FILE_BYTES: u64 = 16 * 1024 * 1024;
-    if !fs::metadata(path)?.is_file() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "not a regular file",
-        ));
-    }
+    regular_size(&fs::metadata(path)?)?;
     Ok(io::Read::take(fs::File::open(path)?, MAX_FILE_BYTES + 1))
 }
 
