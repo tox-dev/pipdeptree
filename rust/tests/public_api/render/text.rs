@@ -464,6 +464,55 @@ fn expands_a_repeated_subtree_again_where_depth_leaves_more_levels() {
     );
 }
 
+#[rstest]
+#[case::text(&[])]
+#[case::rich(&["--output", "rich"])]
+#[case::freeze(&["--freeze"])]
+fn lists_a_complete_subtree_once_with_a_depth_limit(#[case] args: &[&str]) {
+    let site = super::PackageSite::new();
+    write_requiring(&site, "app", &["plugin", "shared"]);
+    write_requiring(&site, "plugin", &["shared"]);
+    write_requiring(&site, "shared", &["support"]);
+    write_requiring(&site, "support", &[] as &[&str]);
+
+    let unlimited = execute(&site, args);
+    let limited = execute(&site, &[args, &["--depth", "3"]].concat());
+
+    assert_eq!(text(&limited), text(&unlimited));
+}
+
+#[test]
+fn lists_a_complete_subtree_once_in_reverse_with_a_depth_limit() {
+    let site = super::PackageSite::new();
+    write_requiring(&site, "library", &[] as &[&str]);
+    write_requiring(&site, "plugin", &["library"]);
+    write_requiring(&site, "shared", &["library", "plugin"]);
+    write_requiring(&site, "tool", &["shared"]);
+
+    let unlimited = execute(&site, &["--reverse"]);
+    let limited = execute(&site, &["--reverse", "--depth", "3"]);
+
+    assert_eq!(text(&limited), text(&unlimited));
+}
+
+#[test]
+fn reopens_a_cycle_that_can_now_reach_a_truncated_branch() {
+    let site = super::PackageSite::new();
+    write_requiring(&site, "app", &["adapter", "cycle"]);
+    write_requiring(&site, "adapter", &["bridge"]);
+    write_requiring(&site, "bridge", &["core"]);
+    write_requiring(&site, "core", &["cycle", "plugin"]);
+    write_requiring(&site, "cycle", &["core"]);
+    write_requiring(&site, "plugin", &["support"]);
+    write_requiring(&site, "support", &["tool"]);
+    write_requiring(&site, "tool", &["utility"]);
+    write_requiring(&site, "utility", &[] as &[&str]);
+
+    let output = execute(&site, &["--depth", "6", "--encoding", "ascii"]);
+
+    assert!(text(&output).ends_with("            - utility [required: Any, installed: 1]\n"));
+}
+
 // Every line that shows r -> hub asks which requirements hub would list for those extras, and
 // hub files 75,000 under them, across 20 packages so the list needs a real sort; selecting and
 // sorting it on each of the 75,000 lines overruns the budget, in an optimized build too.

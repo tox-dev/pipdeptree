@@ -1,0 +1,1 @@
+List a shared dependency's complete subtree once per root in text, rich, and freeze output when using ``--depth``.
