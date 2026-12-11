@@ -40,6 +40,7 @@ struct Inputs {
     indexes: Option<Vec<Index>>,
     parsed_files: HashSet<(RequirementsFile, bool)>,
     warnings: Vec<DiscoveryWarning>,
+    skipped_index_warnings: usize,
 }
 
 // A file's resolved path and the resolved directory it was reached through: a link to the file
@@ -248,7 +249,7 @@ fn resolve_requirements(
             for requirement in requirements {
                 parse_requirement(requirement, None, false, &mut inputs)?;
             }
-            warnings.append(&mut inputs.warnings);
+            append_index_warnings(&mut inputs, warnings);
             let directory = private_tempdir()?;
             let path = directory.path().join("pyproject.toml");
             fs::write(&path, render_pyproject(&inputs))?;
@@ -257,6 +258,19 @@ fn resolve_requirements(
             resolve_pyproject(py, &path, None, false)?
         };
     adapt_result(&result)
+}
+
+fn append_index_warnings(inputs: &mut Inputs, warnings: &mut Vec<DiscoveryWarning>) {
+    warnings.append(&mut inputs.warnings);
+    if inputs.skipped_index_warnings != 0 {
+        warnings.push(DiscoveryWarning {
+            message: format!(
+                "Warning: from-index ignored more index option lines in requirements files ({})\n",
+                inputs.skipped_index_warnings
+            ),
+            failure: true,
+        });
+    }
 }
 
 // The generated project includes requirements and index URLs from private files and variables.
@@ -437,6 +451,10 @@ fn parse_requirements_line(
             Some(option) if option.starts_with("-i") => ("-i", "--index-url"),
             _ => return Ok(()),
         };
+        if inputs.warnings.len() == 3 {
+            inputs.skipped_index_warnings += 1;
+            return Ok(());
+        }
         inputs.warnings.push(DiscoveryWarning {
             message: format!(
                 "Warning: {}:{}: from-index ignores {option} in requirements files; pass {flag} on \
