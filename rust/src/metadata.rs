@@ -11,6 +11,7 @@ use std::str::FromStr;
 use std::sync::OnceLock;
 
 use pep508_rs::pep440_rs::Version;
+use pep508_rs::{Pep508Error, Pep508Url, Requirement};
 
 use crate::Error;
 use crate::marker::split_requirement;
@@ -768,18 +769,18 @@ pub fn oversized_requirement(raw: &str) -> bool {
             .any(|run| run.chars().count() > MAX_WHITESPACE_RUN)
 }
 
-// pep508_rs's name parser and `PackageName` agree on a name ending in a separator only when it ends
-// the text: there the parser reports it, but with anything after it (`broken_[feature]`,
-// `broken_>=1`) it hands `broken_` to `PackageName::new` and panics when that rejects it. Such a
-// name is invalid PEP 508, so callers treat it as an invalid requirement before parsing.
-pub fn name_ends_with_separator(requirement: &str) -> bool {
-    requirement
-        .trim_start()
-        .split(|character: char| {
-            !(character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_'))
+// pep508_rs 0.9.2 diagnoses a trailing name separator only at end of input (konstin/pep508_rs#24).
+pub fn parse_specifier<T: Pep508Url>(specifier: &str) -> Result<Requirement<T>, Pep508Error<T>> {
+    let name = specifier.trim_start().split_once(|character: char| {
+        !(character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_'))
+    });
+    let input = name
+        .filter(|(name, _)| {
+            name.starts_with(|character: char| character.is_ascii_alphanumeric())
+                && name.ends_with(['.', '-', '_'])
         })
-        .next()
-        .is_some_and(|name| name.ends_with(['.', '-', '_']))
+        .map_or(specifier, |(name, _)| name);
+    Requirement::from_str(input)
 }
 
 // Package strings reach terminals, which act on ESC, BEL, CR and C1 sequences, and `dot`, which

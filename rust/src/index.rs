@@ -20,7 +20,7 @@ use crate::Error;
 use crate::marker::{Marker, split_requirement};
 use crate::metadata::{
     Discovered, DiscoveryWarning, MAX_REQUIREMENT_LENGTH, MAX_WHITESPACE_RUN, Package,
-    ResolvedDeclaration, ResolvedEdge, name_ends_with_separator, oversized_requirement, printable,
+    ResolvedDeclaration, ResolvedEdge, oversized_requirement, parse_specifier, printable,
     printable_lines,
 };
 
@@ -518,17 +518,14 @@ fn parse_requirement(
     // pep508_rs would fold the marker into a decision diagram that its length does not bound, so
     // it parses the requirement without the marker, which reaches the resolver as written.
     let (specifier, marker) = split_requirement(raw);
-    let parsed = if name_ends_with_separator(specifier) {
-        Err("invalid package name".to_string())
-    } else {
-        Requirement::<VerbatimUrl>::from_str(specifier).map_err(|error| error.to_string())
-    };
-    let parsed = parsed.and_then(|requirement| match marker {
-        Some(marker) if Marker::parse(marker, None).is_none() => {
-            Err(format!("invalid marker: {}", marker.trim()))
-        }
-        _ => Ok(requirement),
-    });
+    let parsed = parse_specifier::<VerbatimUrl>(specifier)
+        .map_err(|error| error.to_string())
+        .and_then(|requirement| match marker {
+            Some(marker) if Marker::parse(marker, None).is_none() => {
+                Err(format!("invalid marker: {}", marker.trim()))
+            }
+            _ => Ok(requirement),
+        });
     let requirement = match parsed {
         Ok(requirement) => requirement,
         Err(error) if looks_like_source(raw) && raw.contains(" @ ") => return Err(invalid(error)),

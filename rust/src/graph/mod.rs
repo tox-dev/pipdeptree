@@ -15,8 +15,8 @@ use url::Url;
 
 use crate::marker::{Marker, split_requirement};
 use crate::metadata::{
-    Package, ResolvedDeclaration, ResolvedEdge, canonicalize_name, name_ends_with_separator,
-    oversized_marker, oversized_requirement,
+    Package, ResolvedDeclaration, ResolvedEdge, canonicalize_name, oversized_marker,
+    oversized_requirement, parse_specifier,
 };
 use crate::options::ExtrasMode;
 
@@ -264,8 +264,7 @@ impl Graph {
             };
             let Some((requirement, outcome)) = (!oversized_requirement(&raw))
                 .then_some(specifier)
-                .filter(|specifier| !name_ends_with_separator(specifier))
-                .and_then(|specifier| Requirement::<Url>::from_str(specifier).ok())
+                .and_then(|specifier| parse_specifier::<Url>(specifier).ok())
                 .zip(outcome)
             else {
                 warnings.push(format!(

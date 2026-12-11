@@ -7,30 +7,12 @@ mod extras;
 mod filter;
 mod version;
 
-#[test]
-fn names_the_distribution_with_an_invalid_requirement() {
-    let site = PackageSite::new();
-    site.write(
-        "broken-1.dist-info",
-        "Name: broken\nVersion: 1\nRequires-Dist: not a requirement !!!\n",
-    );
-
-    let output = execute(&["--path", site.path().to_str().unwrap()]);
-
-    assert!(
-        output
-            .stderr
-            .contains("Invalid requirement found in broken: not a requirement !!!"),
-        "unexpected warning: {}",
-        output.stderr
-    );
-}
-
 #[rstest]
+#[case::invalid_syntax("not a requirement !!!")]
 #[case::extras("broken_[feature]")]
 #[case::specifier("broken_>=1")]
 #[case::url("broken_ @ https://example.com/broken.whl")]
-fn warns_about_a_name_ending_in_a_separator(#[case] requirement: &str) {
+fn names_the_distribution_with_an_invalid_requirement(#[case] requirement: &str) {
     let site = PackageSite::new();
     site.write(
         "broken-1.dist-info",

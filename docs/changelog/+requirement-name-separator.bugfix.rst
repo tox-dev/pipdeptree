@@ -1,3 +1,2 @@
-pipdeptree no longer panics with a ``PanicException`` traceback on a requirement whose project name ends in ``.``, ``-`` or ``_``
-before its extras, specifier or URL, such as ``broken_[feature]``; it reports the requirement as invalid, as it already
-did for a bare ``broken_``.
+Report dependencies whose project name ends in a separator as invalid, including when extras, a version specifier or a
+URL follow the name. Previously, a requirement such as ``broken_[feature]`` could stop pipdeptree with a traceback.
