@@ -344,6 +344,7 @@ impl Package {
         // A distribution has far fewer directories than files: resolve each directory once and
         // resolve a file on its own only when it is a link.
         let mut directories = HashMap::<PathBuf, Option<PathBuf>>::new();
+        let mut link_sizes = HashMap::new();
         csv::ReaderBuilder::new()
             .has_headers(false)
             .from_reader(record.as_bytes())
@@ -361,14 +362,15 @@ impl Package {
                 }
                 let file = directories[parent].as_ref()?.join(path.file_name()?);
                 let metadata = fs::symlink_metadata(&file).ok()?;
-                if metadata.is_symlink() {
-                    fs::metadata(file.canonicalize().ok().filter(|target| inside(target))?).ok()
-                } else {
-                    Some(metadata)
+                if !metadata.is_symlink() {
+                    return metadata.is_file().then_some(metadata.len());
                 }
+                *link_sizes.entry(file).or_insert_with_key(|link| {
+                    let target = link.canonicalize().ok().filter(|target| inside(target))?;
+                    let target = fs::metadata(target).ok()?;
+                    target.is_file().then_some(target.len())
+                })
             })
-            .filter(fs::Metadata::is_file)
-            .map(|metadata| metadata.len())
             .sum()
     }
 
