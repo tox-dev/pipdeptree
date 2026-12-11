@@ -478,6 +478,7 @@ fn lists_a_complete_subtree_once_with_a_depth_limit(#[case] args: &[&str]) {
     let unlimited = execute(&site, args);
     let limited = execute(&site, &[args, &["--depth", "3"]].concat());
 
+    assert_eq!(text(&limited).matches("support").count(), 1);
     assert_eq!(text(&limited), text(&unlimited));
 }
 
@@ -492,6 +493,7 @@ fn lists_a_complete_subtree_once_in_reverse_with_a_depth_limit() {
     let unlimited = execute(&site, &["--reverse"]);
     let limited = execute(&site, &["--reverse", "--depth", "3"]);
 
+    assert_eq!(text(&limited).matches("tool").count(), 1);
     assert_eq!(text(&limited), text(&unlimited));
 }
 
