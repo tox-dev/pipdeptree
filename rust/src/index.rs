@@ -73,9 +73,7 @@ struct Location<'a> {
 
 impl<'a> Location<'a> {
     fn directory(self) -> &'a Path {
-        self.file
-            .parent()
-            .expect("absolute source file has a parent")
+        self.file.parent().unwrap_or(self.file)
     }
 }
 

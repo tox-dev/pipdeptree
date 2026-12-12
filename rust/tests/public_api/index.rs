@@ -1206,12 +1206,14 @@ fn rejects_invalid_index_arguments(#[case] args: &[&str], #[case] expected: &str
     );
 }
 
-#[test]
-fn rejects_a_requirements_include_that_names_a_directory() {
+#[rstest]
+#[case::child("packages")]
+#[case::root("/")]
+fn rejects_a_requirements_include_that_names_a_directory(#[case] include: &str) {
     let directory = tempdir().unwrap();
     fs::create_dir(directory.path().join("packages")).unwrap();
     let requirements = directory.path().join("requirements.txt");
-    fs::write(&requirements, "-r packages\n").unwrap();
+    fs::write(&requirements, format!("-r {include}\n")).unwrap();
 
     let output = execute(&[
         "from-index",
@@ -1225,9 +1227,25 @@ fn rejects_a_requirements_include_that_names_a_directory() {
             1,
             format!(
                 "requirements file {}: not a regular file\n",
-                directory.path().join("packages").display()
+                std::path::absolute(directory.path().join(include))
+                    .unwrap()
+                    .display()
             )
         )
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[rstest]
+#[case::project(&["from-index", "--pyproject", "/proc/self/comm"])]
+#[case::lock(&["from-lock", "/proc/self/comm"])]
+fn rejects_contents_longer_than_the_reported_size(#[case] args: &[&str]) {
+    // Linux reports zero bytes for the process name, so the extra byte needs no racing writer.
+    let output = execute(args);
+
+    assert_eq!(
+        (output.code, output.stderr.as_str()),
+        (1, "file too large\n")
     );
 }
 
