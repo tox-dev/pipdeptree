@@ -353,6 +353,21 @@ enum LinkedRef {
     &format!("git+https://host/path@{COMMIT}?region=west&format=git#egg=demo"),
     true
 )]
+#[case::query_fields(
+    GitRemote::Value("https://host/path?region=west&egg=blue&subdirectory=lib"),
+    &format!("git+https://host/path@{COMMIT}?region=west&%65gg=blue&%73ubdirectory=lib#egg=demo"),
+    true
+)]
+#[case::file_punctuation(
+    GitRemote::Value("file:///repo#one%3Ftwo"),
+    &format!("git+file:///repo%2523one%253Ftwo@{COMMIT}#egg=demo"),
+    true
+)]
+#[case::local_punctuation(
+    GitRemote::Value("repo#one"),
+    &format!("/repo%2523one@{COMMIT}#egg=demo"),
+    true
+)]
 #[case::host_only(
     GitRemote::Value("https://host?region=west"),
     &format!("git+https://host/@{COMMIT}?region=west#egg=demo"),

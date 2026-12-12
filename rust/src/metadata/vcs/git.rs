@@ -51,6 +51,15 @@ impl super::Vcs for Git {
             Ok(info) => info,
             Err(error) => return VcsResult::error("git", error),
         };
+        // pip decodes file URLs once before splitting the revision, then Git decodes the path.
+        let remote = if remote
+            .split_once("://")
+            .is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("file"))
+        {
+            remote.replace('%', "%25")
+        } else {
+            remote
+        };
         build_requirement(VcsRequirement {
             vcs: "git",
             remote: &remote,
