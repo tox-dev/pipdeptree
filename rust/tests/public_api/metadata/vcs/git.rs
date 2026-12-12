@@ -348,6 +348,41 @@ enum LinkedRef {
 #[case::host(GitRemote::Value("host:path"), "git+ssh://host/path", true)]
 #[case::user(GitRemote::Value("user_name@host:path"), "git+ssh://host/path@", true)]
 #[case::git_user(GitRemote::Value("git@host:path"), "git+ssh://git@host/path@", true)]
+#[case::query(
+    GitRemote::Value("https://host/path?region=west&format=git#overview"),
+    &format!("git+https://host/path@{COMMIT}?region=west&format=git#egg=demo"),
+    true
+)]
+#[case::query_fields(
+    GitRemote::Value("https://host/path?region=west&egg=blue&subdirectory=lib"),
+    &format!("git+https://host/path@{COMMIT}?region=west&%65gg=blue&%73ubdirectory=lib#egg=demo"),
+    true
+)]
+#[case::file_punctuation(
+    GitRemote::Value("file:///repo#one%3Ftwo"),
+    &format!("git+file:///repo%2523one%253Ftwo@{COMMIT}#egg=demo"),
+    true
+)]
+#[case::local_punctuation(
+    GitRemote::Value("repo#one"),
+    &format!("/repo%2523one@{COMMIT}#egg=demo"),
+    true
+)]
+#[case::host_only(
+    GitRemote::Value("https://host?region=west"),
+    &format!("git+https://host/@{COMMIT}?region=west#egg=demo"),
+    true
+)]
+#[case::ssh_punctuation(
+    GitRemote::Value("ssh://git@host/repo#one?two"),
+    "git+ssh://git@host/repo%23one%3Ftwo@",
+    true
+)]
+#[case::scp_punctuation(
+    GitRemote::Value("git@host:repo#one?two%"),
+    "git+ssh://git@host/repo%23one%3Ftwo%25@",
+    true
+)]
 #[case::credentials(
     GitRemote::Value("https://ci:token@host/path"),
     "git+https://host/path@",
