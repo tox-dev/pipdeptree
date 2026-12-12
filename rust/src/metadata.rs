@@ -511,6 +511,8 @@ fn discover_with_fields(
     // the entries sequentially (preserving search-path and directory order for a deterministic
     // dedup), parse them across cores, then fold the results back in the same order.
     let mut candidates = Vec::new();
+    let mut files = HashMap::new();
+    let mut sources = Vec::new();
     for (search, path) in search_paths.iter().enumerate() {
         let Ok(entries) = fs::read_dir(path) else {
             // Nonexistent sys.path entries are routine; a file (zipped egg, zipapp) held
@@ -521,36 +523,55 @@ fn discover_with_fields(
             continue;
         };
         for entry in entries.filter_map(Result::ok) {
-            candidates.push((search, path.clone(), entry.path()));
+            match classify(&entry.path()) {
+                Some(Found::EggLink) => legacy_editables.insert(search, &entry.path()),
+                Some(Found::Metadata(file, directory)) => {
+                    let Ok(identity) = metadata_identity(&file) else {
+                        invalid_paths.insert(path.clone());
+                        continue;
+                    };
+                    let index = files.entry(identity).or_insert_with(|| {
+                        let index = sources.len();
+                        sources.push((file, directory));
+                        index
+                    });
+                    candidates.push((search, *index));
+                }
+                None => {}
+            }
         }
     }
-    let found = candidates
-        .par_iter()
-        .filter_map(|(search, path, entry)| classify(*search, path, entry, retained_fields))
+    let mut parsed = sources
+        .into_par_iter()
+        .map(|(file, directory)| {
+            Package::from_metadata(directory, &file, retained_fields)
+                .ok()
+                .flatten()
+        })
         .collect::<Vec<_>>();
-    let mut packages = Vec::new();
-    for entry in found {
-        match entry {
-            Found::EggLink(search, path) => legacy_editables.insert(search, &path),
-            Found::Invalid(path) => {
-                invalid_paths.insert(path);
-            }
-            Found::Package(package, path)
-                if let Some((version, first_path)) = seen.get(&package.key) =>
-            {
-                duplicates.entry(path).or_default().push((
-                    package.name,
-                    package.version,
-                    version.clone(),
-                    first_path.clone(),
-                ));
-            }
-            Found::Package(package, path) => {
-                seen.insert(package.key.clone(), (package.version.clone(), path));
-                packages.push(*package);
-            }
+    let mut selected = Vec::new();
+    for (search, index) in candidates {
+        let path = &search_paths[search];
+        let Some(package) = &parsed[index] else {
+            invalid_paths.insert(path.clone());
+            continue;
+        };
+        if let Some((version, first_path)) = seen.get(&package.key) {
+            duplicates.entry(path.clone()).or_default().push((
+                package.name.clone(),
+                package.version.clone(),
+                version.clone(),
+                first_path.clone(),
+            ));
+        } else {
+            seen.insert(package.key.clone(), (package.version.clone(), path.clone()));
+            selected.push(index);
         }
     }
+    let mut packages = selected
+        .into_iter()
+        .filter_map(|index| parsed[index].take())
+        .collect::<Vec<_>>();
     for package in &mut packages {
         package.legacy_editable = package
             .metadata_dir
@@ -576,26 +597,22 @@ fn is_archive(path: &Path) -> bool {
 }
 
 enum Found {
-    EggLink(usize, PathBuf),
-    Package(Box<Package>, PathBuf),
-    Invalid(PathBuf),
+    EggLink,
+    Metadata(PathBuf, Option<PathBuf>),
 }
 
-// Stat and parse one directory entry off the main thread. The path carried alongside a package is
-// its search-path root, which the caller uses for duplicate and invalid-metadata reporting.
-fn classify(
-    search: usize,
-    path: &Path,
-    entry: &Path,
-    retained_fields: &HashSet<String>,
-) -> Option<Found> {
+fn classify(entry: &Path) -> Option<Found> {
     // DirEntry::metadata does not traverse links; symlinked dist-info directories are a normal
     // layout (Nix, Debian, symlink installs), so stat the target.
-    let kind = fs::metadata(entry).ok()?.file_type();
     let name = entry.file_name()?.to_string_lossy();
+    if !name.ends_with(".dist-info") && !name.ends_with(".egg-info") && !name.ends_with(".egg-link")
+    {
+        return None;
+    }
+    let kind = fs::metadata(entry).ok()?.file_type();
     if kind.is_file() && name.ends_with(".egg-link") {
         // Its first line reaches the freeze output: through a link, that of any readable file.
-        return (!entry.is_symlink()).then(|| Found::EggLink(search, entry.to_path_buf()));
+        return (!entry.is_symlink()).then_some(Found::EggLink);
     }
     let (metadata_file, package_metadata_dir) = if kind.is_dir() && name.ends_with(".dist-info") {
         (entry.join("METADATA"), Some(entry.to_path_buf()))
@@ -608,12 +625,20 @@ fn classify(
     } else {
         return None;
     };
-    Some(
-        match Package::from_metadata(package_metadata_dir, &metadata_file, retained_fields) {
-            Ok(Some(package)) => Found::Package(Box::new(package), path.to_path_buf()),
-            _ => Found::Invalid(path.to_path_buf()),
-        },
-    )
+    Some(Found::Metadata(metadata_file, package_metadata_dir))
+}
+
+#[cfg(unix)]
+fn metadata_identity(path: &Path) -> io::Result<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt as _;
+
+    let metadata = fs::metadata(path)?;
+    Ok((metadata.dev(), metadata.ino()))
+}
+
+#[cfg(not(unix))]
+fn metadata_identity(path: &Path) -> io::Result<PathBuf> {
+    path.canonicalize()
 }
 
 fn path_warnings(
