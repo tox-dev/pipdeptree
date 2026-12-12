@@ -1,0 +1,1 @@
+Resolve a local project once even when multiple inputs name it. If any reference is editable, the project is editable.

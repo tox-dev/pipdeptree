@@ -1,0 +1,1 @@
+Reuse the resolved path when a requirements file includes the same path again.
