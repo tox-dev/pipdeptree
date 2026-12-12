@@ -1,5 +1,5 @@
 use std::cell::Cell;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 use crate::metadata::direct_url::redact_url;
@@ -146,33 +146,12 @@ pub(super) fn build_requirement(input: VcsRequirement<'_>) -> VcsResult {
     }
 }
 
-pub(super) fn marker_root(
-    location: &Path,
-    marker: &str,
-    accept: fn(&Path) -> bool,
-) -> Option<PathBuf> {
-    // A verbatim Windows path would leak into file URLs and is no path git can open.
-    let location = dunce::canonicalize(location).ok()?;
-    let mut current = location.clone();
-    loop {
-        let candidate = current.join(marker);
-        if accept(&candidate) {
-            // The nearest marker decides. svn searches upwards by itself, so after skipping a refused
-            // checkout for an outer one it would still answer from the refused one.
-            return owned_like(&candidate, &location).then_some(current);
-        }
-        if !current.pop() {
-            return None;
-        }
-    }
-}
-
 // Any account can create a checkout in a shared directory above the project, such as /tmp/.hg, and
 // with it choose the remote and commit of every editable below that has no checkout of its own. A
 // marker therefore counts when it belongs to the project's owner or to root, or when it sits in a
 // folder only its owner or root can write to; a link belongs to whoever created it.
 #[cfg(unix)]
-fn owned_like(marker: &Path, location: &Path) -> bool {
+pub(super) fn owned_like(marker: &Path, location: &Path) -> bool {
     use std::fs;
     use std::os::unix::fs::MetadataExt as _;
 
@@ -189,7 +168,7 @@ fn owned_like(marker: &Path, location: &Path) -> bool {
 
 // std reports no file owner on other platforms.
 #[cfg(not(unix))]
-const fn owned_like(_marker: &Path, _location: &Path) -> bool {
+pub(super) const fn owned_like(_marker: &Path, _location: &Path) -> bool {
     true
 }
 
