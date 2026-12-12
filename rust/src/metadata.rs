@@ -267,6 +267,10 @@ impl Package {
             url.push(if url.contains('#') { '&' } else { '#' });
             url.push_str("subdirectory=");
             url.push_str(subdirectory);
+            // pip reads the subdirectory literally, so terminate its value before the newline.
+            if subdirectory.ends_with('\\') {
+                url.push('&');
+            }
         }
         format!(
             "{} @ {}",

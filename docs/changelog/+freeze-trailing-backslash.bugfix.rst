@@ -1,1 +1,1 @@
-Freeze percent-encodes a trailing backslash in a direct URL so pip reads the next package as a separate requirement.
+Freeze keeps the next requirement on its own line when a direct URL or subdirectory ends in a backslash.
