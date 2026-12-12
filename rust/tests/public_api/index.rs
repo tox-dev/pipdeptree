@@ -214,8 +214,8 @@ fn leaves_unrecorded_edges_without_a_required_version() {
 #[rstest]
 #[case::suppress("suppress", concat!(
     "Warning: the resolver reported:\n",
-    "Skipping logs==2: d[x\u{fffd}]0;t\u{fffd}]\n",
-    "    ~~^\n",
+    "  | Skipping logs==2: d[x\u{fffd}]0;t\u{fffd}]\n",
+    "  |     ~~^\n",
     "------------------------------------------------------------------------\n",
     "Warning: dependency problems found:\n",
     "* parent==1\n",
@@ -235,8 +235,8 @@ fn reports_resolver_logs_as_warnings(#[case] warn: &str, #[case] expected: &str)
 #[rstest]
 #[case::suppress("suppress", concat!(
     "Warning: the resolver reported:\n",
-    "Skipping logs==2: d[x\u{fffd}]0;t\u{fffd}]\n",
-    "    ~~^\n",
+    "  | Skipping logs==2: d[x\u{fffd}]0;t\u{fffd}]\n",
+    "  |     ~~^\n",
     "------------------------------------------------------------------------\n",
     "ValueError: no version of \u{fffd}[2Jraises\n",
 ))]
@@ -619,6 +619,57 @@ fn warns_about_an_index_option_in_a_requirements_file(
 }
 
 #[test]
+fn summarizes_additional_index_options_across_requirements_files() {
+    let directory = tempdir().unwrap();
+    let requirements = directory.path().join("requirements.txt");
+    fs::write(
+        &requirements,
+        "-i https://primary.example/simple\n\
+         --extra-index-url https://extra.example/simple\n\
+         --index-url https://other.example/simple\n\
+         -r nested.txt\nparent\n",
+    )
+    .unwrap();
+    fs::write(
+        directory.path().join("nested.txt"),
+        "-i https://primary.example/simple\n--extra-index-url https://extra.example/simple\n",
+    )
+    .unwrap();
+
+    let output = resolved_output(&[
+        "--warn",
+        "fail",
+        "from-index",
+        "--requirements",
+        requirements.to_str().unwrap(),
+    ]);
+
+    let diagnostics = output
+        .stderr
+        .replace(
+            std::path::absolute(&requirements)
+                .unwrap()
+                .to_str()
+                .unwrap(),
+            "requirements.txt",
+        )
+        .lines()
+        .filter(|line| line.contains("from-index ignore"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert_eq!(
+        (output.code, diagnostics.as_str()),
+        (
+            1,
+            "Warning: requirements.txt:1: from-index ignores -i in requirements files; pass --index-url on the command line\n\
+             Warning: requirements.txt:2: from-index ignores --extra-index-url in requirements files; pass --extra-index-url on the command line\n\
+             Warning: requirements.txt:3: from-index ignores --index-url in requirements files; pass --index-url on the command line\n\
+             Warning: from-index ignored more index option lines in requirements files (2)"
+        )
+    );
+}
+
+#[test]
 fn warns_about_an_index_option_before_a_failed_resolve() {
     let directory = tempdir().unwrap();
     let requirements = directory.path().join("requirements.txt");
@@ -672,7 +723,7 @@ fn reports_index_option_warnings_before_resolver_logs() {
             format!(
                 "Warning: {}:1: from-index ignores -i in requirements files; pass --index-url on the command line\n\
                  Warning: the resolver reported:\n\
-                 Skipping logs==2: d[x\u{fffd}]0;t\u{fffd}]\n    ~~^\n\
+                 \x20 | Skipping logs==2: d[x\u{fffd}]0;t\u{fffd}]\n  |     ~~^\n\
                  ------------------------------------------------------------------------\n\
                  Warning: dependency problems found:\n\
                  * parent==1\n  - external [required: Any, installed: ?]\n\
@@ -1290,7 +1341,7 @@ fn rejects_contents_longer_than_the_reported_size(#[case] args: &[&str]) {
     "must be a directory with a pyproject.toml"
 )]
 #[case::local_without_name(InvalidSource::LocalWithoutName, "has no [project].name")]
-#[case::malformed_local(InvalidSource::MalformedLocal, "TOML parse error")]
+#[case::malformed_local(InvalidSource::MalformedLocal, "malformed TOML at line 1, column 6")]
 fn rejects_invalid_requirement_files(#[case] source: InvalidSource, #[case] expected: &str) {
     let directory = tempdir().unwrap();
     let requirements = directory.path().join("requirements.txt");
