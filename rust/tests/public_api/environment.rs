@@ -806,12 +806,15 @@ fn freeze_from(working_directory: &Path) -> _pipdeptree::Execution {
 }
 
 #[rstest]
-#[case::empty(false, false, &[], "installed==1\n")]
-#[case::absolute(true, false, &[], "installed==1\n")]
-#[case::explicit_absolute(true, true, &[], "checkout==1\ninstalled==1\n")]
-#[case::explicit_empty(false, true, &[], "checkout==1\ninstalled==1\n")]
-#[case::path_option(false, false, &["--path", "."], "checkout==1\n")]
+#[case::empty(0, false, false, &[], "installed==1\n")]
+#[case::notebook(1, false, false, &[], "installed==1\n")]
+#[case::absolute(0, true, false, &[], "installed==1\n")]
+#[case::later_absolute(1, true, false, &[], "checkout==1\ninstalled==1\n")]
+#[case::explicit_absolute(0, true, true, &[], "checkout==1\ninstalled==1\n")]
+#[case::explicit_empty(0, false, true, &[], "checkout==1\ninstalled==1\n")]
+#[case::path_option(0, false, false, &["--path", "."], "checkout==1\n")]
 fn current_interpreter_skips_implicit_working_directory(
+    #[case] position: usize,
     #[case] absolute: bool,
     #[case] explicit: bool,
     #[case] args: &[&str],
@@ -833,7 +836,8 @@ fn current_interpreter_skips_implicit_working_directory(
         .unwrap();
         let current = current.to_str().unwrap();
         let cwd_entry = if absolute { current } else { "" };
-        let mut entries = vec![cwd_entry, environment.path().to_str().unwrap()];
+        let mut entries = vec![environment.path().to_str().unwrap()];
+        entries.insert(position, cwd_entry);
         if explicit {
             entries.push(cwd_entry);
         }

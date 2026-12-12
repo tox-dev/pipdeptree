@@ -209,13 +209,15 @@ impl InterpreterInfo {
         })();
         sys.setattr("path", &reported_paths)?;
         let mut info: Self = info?;
-        // Python prepends the working directory for -m and an empty entry for -c and the REPL.
+        // Python prepends the working directory for -m. IPython puts its empty entry
+        // after the standard library, so checking only the first path misses notebooks.
         if !sys.getattr("flags")?.getattr("safe_path")?.is_truthy()?
-            && info.paths.first().is_some_and(|path| {
-                path.as_os_str().is_empty() || env::current_dir().is_ok_and(|cwd| cwd == *path)
+            && let Some(index) = info.paths.iter().enumerate().position(|(index, path)| {
+                path.as_os_str().is_empty()
+                    || (index == 0 && env::current_dir().is_ok_and(|cwd| cwd == *path))
             })
         {
-            info.paths.remove(0);
+            info.paths.remove(index);
         }
         Ok(info)
     }
