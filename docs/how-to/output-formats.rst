@@ -86,7 +86,8 @@ digits, ``.``, ``_``, ``-``, ``!`` and ``+``, and a first character that is not 
 therefore cannot add lines, options or comments to the requirements file. Freeze percent-encodes whitespace and control
 characters in URLs, VCS remotes and subdirectories. It also encodes a trailing backslash as ``%5C`` because pip treats
 it as a line continuation. In a subdirectory, pip reads ``%5C`` literally, so freeze ends the field with
-``&`` instead.
+``&`` instead. On an editable line, freeze also doubles the backslashes in that field because pip removes one
+from each pair.
 
 Freeze writes an editable location containing whitespace, a control character or a backslash as a ``file://`` URL, which
 pip decodes back to the path. It writes other locations as plain paths. pip drops each backslash from an option line

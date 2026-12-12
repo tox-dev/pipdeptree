@@ -7,10 +7,12 @@ use rstest::rstest;
 use super::super::super::common::{MockProcesses, process_output};
 use super::{COMMIT, editable_site, expect_git_remotes, freeze, git_checkout};
 
-#[test]
-fn freezes_editable_git_subdirectories() {
+#[rstest]
+#[case::plain("packages/demo", "packages/demo")]
+#[cfg_attr(unix, case::trailing_backslash(r"packages/demo\", r"packages/demo\\&"))]
+fn freezes_editable_git_subdirectories(#[case] path: &str, #[case] expected: &str) {
     let repository = tempfile::tempdir().unwrap();
-    let project = repository.path().join("packages/demo");
+    let project = repository.path().join(path);
     fs::create_dir_all(&project).unwrap();
     fs::write(project.join("pyproject.toml"), "").unwrap();
     git_checkout(repository.path(), COMMIT);
@@ -26,7 +28,7 @@ fn freezes_editable_git_subdirectories() {
 
     assert_eq!(
         freeze(&site, &processes),
-        format!("-e git+https://example.com/repo@{COMMIT}#egg=demo&subdirectory=packages/demo\n")
+        format!("-e git+https://example.com/repo@{COMMIT}#egg=demo&subdirectory={expected}\n")
     );
 }
 
