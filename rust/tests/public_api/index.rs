@@ -619,6 +619,57 @@ fn warns_about_an_index_option_in_a_requirements_file(
 }
 
 #[test]
+fn summarizes_additional_index_options_across_requirements_files() {
+    let directory = tempdir().unwrap();
+    let requirements = directory.path().join("requirements.txt");
+    fs::write(
+        &requirements,
+        "-i https://primary.example/simple\n\
+         --extra-index-url https://extra.example/simple\n\
+         --index-url https://other.example/simple\n\
+         -r nested.txt\nparent\n",
+    )
+    .unwrap();
+    fs::write(
+        directory.path().join("nested.txt"),
+        "-i https://primary.example/simple\n--extra-index-url https://extra.example/simple\n",
+    )
+    .unwrap();
+
+    let output = resolved_output(&[
+        "--warn",
+        "fail",
+        "from-index",
+        "--requirements",
+        requirements.to_str().unwrap(),
+    ]);
+
+    let diagnostics = output
+        .stderr
+        .replace(
+            std::path::absolute(&requirements)
+                .unwrap()
+                .to_str()
+                .unwrap(),
+            "requirements.txt",
+        )
+        .lines()
+        .filter(|line| line.contains("from-index ignore"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert_eq!(
+        (output.code, diagnostics.as_str()),
+        (
+            1,
+            "Warning: requirements.txt:1: from-index ignores -i in requirements files; pass --index-url on the command line\n\
+             Warning: requirements.txt:2: from-index ignores --extra-index-url in requirements files; pass --extra-index-url on the command line\n\
+             Warning: requirements.txt:3: from-index ignores --index-url in requirements files; pass --index-url on the command line\n\
+             Warning: from-index ignored more index option lines in requirements files (2)"
+        )
+    );
+}
+
+#[test]
 fn warns_about_an_index_option_before_a_failed_resolve() {
     let directory = tempdir().unwrap();
     let requirements = directory.path().join("requirements.txt");
