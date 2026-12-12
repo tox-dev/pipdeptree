@@ -1381,6 +1381,39 @@ fn resolves_a_file_url_requirement_like_pip(
 }
 
 #[rstest]
+#[cfg_attr(unix, case::alias_first("file:alias\nfile:alias\n-e file:pkg", true))]
+#[cfg_attr(unix, case::alias_last("file:pkg\nfile:alias\n-e file:alias", true))]
+#[case::regular("file:pkg\nfile:pkg", false)]
+#[case::later_editable("file:pkg\n-e file://{abs}", true)]
+#[case::earlier_editable("-e file://{abs}\nfile:pkg", true)]
+fn coalesces_repeated_local_projects(
+    file_url_projects: FileUrlProjects,
+    #[case] template: &str,
+    #[case] editable: bool,
+) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("pkg", file_url_projects.working.path().join("alias")).unwrap();
+    let requirements = file_url_projects.write_requirements(template);
+    let output = file_url_projects.resolve(&requirements);
+
+    let capture = fs::read_to_string(file_url_projects.capture()).unwrap();
+    let project: Value = toml::from_str(capture.split_once("--- indexes ---").unwrap().0).unwrap();
+    let local = dunce::canonicalize(file_url_projects.working.path().join("pkg")).unwrap();
+    assert_eq!(
+        (
+            output.code,
+            output.stderr.as_str(),
+            &project["tool"]["nab"]["local-sources"]
+        ),
+        (
+            0,
+            "",
+            &json!([{"name": "local", "path": local, "editable": editable}])
+        )
+    );
+}
+
+#[rstest]
 #[case::bare("file://example.com{abs}")]
 #[case::editable("-e file://example.com{abs}")]
 #[case::named("local @ file://example.com{abs}")]
