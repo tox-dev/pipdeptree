@@ -12,6 +12,7 @@ const REMOTE: &str = "[paths]\ndefault = https://example.com/repo\n";
 
 #[rstest]
 #[case::plain(REMOTE)]
+#[case::branch("[paths]\ndefault = https://example.com/repo#stable")]
 #[case::compact("[paths]\ndefault=https://example.com/repo")]
 #[case::windows_line_endings("[paths]\r\ndefault = https://example.com/repo\r\n")]
 #[case::other_sections(
@@ -31,6 +32,24 @@ fn freezes_hg_repositories(#[case] hgrc: &str) {
     assert_eq!(
         freeze_hg(repository.path(), Ok(process_output("abc"))),
         "-e hg+https://example.com/repo@abc#egg=demo\n"
+    );
+}
+
+#[test]
+fn freezes_hg_local_branch_selectors() {
+    let repository = tempfile::tempdir().unwrap();
+    let remote = repository.path().join("origin");
+    write_hgrc(
+        repository.path(),
+        &format!("[paths]\ndefault = {}#stable", remote.display()),
+    );
+
+    assert_eq!(
+        freeze_hg(repository.path(), Ok(process_output("abc"))),
+        format!(
+            "-e hg+{}@abc#egg=demo\n",
+            url::Url::from_file_path(remote).unwrap()
+        )
     );
 }
 

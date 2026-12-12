@@ -63,6 +63,15 @@ impl super::Vcs for Git {
         let Some(remote) = normalize_remote(&remote, root) else {
             return VcsResult::error("git", VcsError::InvalidRemote);
         };
+        // pip decodes file URLs once before splitting the revision, then Git decodes the path.
+        let remote = if remote
+            .split_once("://")
+            .is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("file"))
+        {
+            Cow::Owned(remote.replace('%', "%25"))
+        } else {
+            remote
+        };
         build_requirement(VcsRequirement {
             vcs: "git",
             remote: &remote,
@@ -279,7 +288,14 @@ fn data_file(directory: &Path, name: &str) -> Option<String> {
 // The inspected repository's config chooses the remote, so classify it by syntax alone: probing the
 // path would let the output reveal which files exist outside the repository and where links lead.
 fn normalize_remote<'value>(value: &'value str, root: &Path) -> Option<Cow<'value, str>> {
-    if value.contains("://") {
+    if let Some((scheme, _)) = value.split_once("://") {
+        // Git passes the decoded path to the remote command for these transports.
+        if ["ssh", "git", "file", "git+ssh", "ssh+git"]
+            .iter()
+            .any(|known| scheme.eq_ignore_ascii_case(known))
+        {
+            return Some(Cow::Owned(quote_git_path(value)));
+        }
         return Some(Cow::Borrowed(value));
     }
     if local_path(value)
@@ -314,5 +330,9 @@ fn scp_remote(value: &str) -> Option<String> {
                 && !hostname.is_empty()
         },
     );
-    valid_host.then(|| format!("ssh://{host}/{path}"))
+    valid_host.then(|| format!("ssh://{host}/{}", quote_git_path(&path.replace('%', "%25"))))
+}
+
+fn quote_git_path(path: &str) -> String {
+    path.replace('?', "%3F").replace('#', "%23")
 }
