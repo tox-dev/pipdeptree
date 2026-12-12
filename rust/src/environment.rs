@@ -208,7 +208,18 @@ impl InterpreterInfo {
             serde_json::from_str(&encoded).map_err(|error| PyValueError::new_err(error.to_string()))
         })();
         sys.setattr("path", &reported_paths)?;
-        info
+        let mut info: Self = info?;
+        // Python prepends the working directory for -m. IPython puts its empty entry
+        // after the standard library, so checking only the first path misses notebooks.
+        if !sys.getattr("flags")?.getattr("safe_path")?.is_truthy()?
+            && let Some(index) = info.paths.iter().enumerate().position(|(index, path)| {
+                path.as_os_str().is_empty()
+                    || (index == 0 && env::current_dir().is_ok_and(|cwd| cwd == *path))
+            })
+        {
+            info.paths.remove(index);
+        }
+        Ok(info)
     }
 
     fn query(processes: &dyn ProcessRunner, interpreter: &Path) -> Result<Self, Error> {

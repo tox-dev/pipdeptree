@@ -805,6 +805,58 @@ fn freeze_from(working_directory: &Path) -> _pipdeptree::Execution {
     })
 }
 
+#[rstest]
+#[case::empty(0, false, false, &[], "installed==1\n")]
+#[case::notebook(1, false, false, &[], "installed==1\n")]
+#[case::absolute(0, true, false, &[], "installed==1\n")]
+#[case::later_absolute(1, true, false, &[], "checkout==1\ninstalled==1\n")]
+#[case::explicit_absolute(0, true, true, &[], "checkout==1\ninstalled==1\n")]
+#[case::explicit_empty(0, false, true, &[], "checkout==1\ninstalled==1\n")]
+#[case::path_option(0, false, false, &["--path", "."], "checkout==1\n")]
+fn current_interpreter_skips_implicit_working_directory(
+    #[case] position: usize,
+    #[case] absolute: bool,
+    #[case] explicit: bool,
+    #[case] args: &[&str],
+    #[case] expected: &str,
+) {
+    let environment = PackageSite::new();
+    environment.write("installed-1.dist-info", "Name: installed\nVersion: 1\n");
+    with_python(|python| {
+        let current = std::env::current_dir().unwrap();
+        let metadata = tempfile::Builder::new()
+            .prefix("checkout-")
+            .suffix(".dist-info")
+            .tempdir_in(&current)
+            .unwrap();
+        fs::write(
+            metadata.path().join("METADATA"),
+            "Name: checkout\nVersion: 1\n",
+        )
+        .unwrap();
+        let current = current.to_str().unwrap();
+        let cwd_entry = if absolute { current } else { "" };
+        let mut entries = vec![environment.path().to_str().unwrap()];
+        entries.insert(position, cwd_entry);
+        if explicit {
+            entries.push(cwd_entry);
+        }
+        let sys = python.import("sys").unwrap();
+        let paths = sys.getattr("path").unwrap();
+        sys.setattr("path", entries).unwrap();
+
+        let mut options = vec!["--freeze", "--warn", "silence"];
+        options.extend_from_slice(args);
+        let output = execute_with_python(python, &options);
+
+        sys.setattr("path", paths).unwrap();
+        assert_eq!(
+            (output.code, stdout(&output), output.stderr.as_str()),
+            (0, expected, "")
+        );
+    });
+}
+
 #[test]
 fn query_ignores_distributions_in_working_directory() {
     let directory = tempfile::tempdir().unwrap();
