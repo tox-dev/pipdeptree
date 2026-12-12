@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write as _;
@@ -126,11 +127,19 @@ impl<'a> TreeRenderer<'a> {
         if self.style == TextStyle::Frozen {
             return package.frozen(self.processes);
         }
+        let name = if package
+            .name
+            .starts_with(|ch: char| ch.is_ascii_alphanumeric())
+        {
+            Cow::Borrowed(package.name.as_str())
+        } else {
+            Cow::Owned(format!("{:?}", package.name))
+        };
         let suffix = self.suffix(index);
         if self.style == TextStyle::Rich && self.color {
-            rich_text::root(&package.name, &package.version, suffix)
+            rich_text::root(&name, &package.version, suffix)
         } else {
-            format!("{}=={}{suffix}", package.name, package.version)
+            format!("{name}=={}{suffix}", package.version)
         }
     }
 
