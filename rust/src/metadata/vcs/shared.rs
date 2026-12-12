@@ -137,7 +137,13 @@ pub(super) fn build_requirement(input: VcsRequirement<'_>) -> VcsResult {
         && let Some(subdirectory) = project_subdirectory(input.location, input.root)
     {
         requirement.push_str("&subdirectory=");
-        requirement.push_str(&subdirectory);
+        // pip splits -e with shlex before reading the literal subdirectory field.
+        if subdirectory.ends_with('\\') {
+            requirement.push_str(&subdirectory.replace('\\', "\\\\"));
+            requirement.push('&');
+        } else {
+            requirement.push_str(&subdirectory);
+        }
     }
     VcsResult {
         requirement: Some(requirement),

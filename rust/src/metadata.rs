@@ -267,6 +267,10 @@ impl Package {
             url.push(if url.contains('#') { '&' } else { '#' });
             url.push_str("subdirectory=");
             url.push_str(subdirectory);
+            // pip reads the subdirectory literally, so terminate its value before the newline.
+            if subdirectory.ends_with('\\') {
+                url.push('&');
+            }
         }
         format!(
             "{} @ {}",
@@ -859,6 +863,11 @@ fn requirement_url(value: &str) -> String {
         } else {
             result.push(character);
         }
+    }
+    // pip joins a requirement ending in a backslash to the following line.
+    if result.ends_with('\\') {
+        result.pop();
+        result.push_str("%5C");
     }
     result
 }
