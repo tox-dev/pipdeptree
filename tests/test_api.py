@@ -200,7 +200,9 @@ def test_render_summary_notebook_bundle() -> None:
     assert (
         result.startswith("total packages:"),
         set(bundle),
-        bundle["text/html"].startswith("<table>\n<tr><th>metric</th><th>value</th></tr>"),
+        bundle["text/html"].startswith(
+            '<table class="tex2jax_ignore mathjax_ignore">\n<tr><th>metric</th><th>value</th></tr>'
+        ),
         "<tr><td>total packages</td><td>" in bundle["text/html"],
         display._repr_mimebundle_(include={"text/plain"}),
     ) == (True, {"text/html", "text/plain"}, True, True, {"text/plain": result})

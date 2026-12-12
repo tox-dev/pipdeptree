@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::env;
 use std::ffi::OsString;
+use std::fmt;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::str::FromStr;
@@ -22,7 +23,6 @@ use crate::marker::{Marker, split_requirement};
 use crate::metadata::{
     Discovered, DiscoveryWarning, MAX_REQUIREMENT_LENGTH, MAX_WHITESPACE_RUN, Package,
     ResolvedDeclaration, ResolvedEdge, oversized_requirement, parse_specifier, printable,
-    printable_lines,
 };
 
 const RESOLVER_IMPORT_ERROR: &str =
@@ -43,6 +43,7 @@ struct Inputs {
     resolved_files: HashMap<OsString, RequirementsFile>,
     parsed_files: HashSet<(RequirementsFile, bool)>,
     warnings: Vec<DiscoveryWarning>,
+    skipped_index_warnings: usize,
 }
 
 // A file's resolved path and the resolved directory it was reached through: a link to the file
@@ -80,6 +81,16 @@ impl<'a> Location<'a> {
             .parent()
             .expect("absolute source file has a parent")
     }
+}
+
+impl fmt::Display for Location<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}:{}", printable_path(self.file), self.line)
+    }
+}
+
+fn printable_path(path: &Path) -> String {
+    printable(&path.to_string_lossy())
 }
 
 struct ResolverModules<'py> {
@@ -202,9 +213,12 @@ pub fn resolve(
     let mut messages = Vec::new();
     while !queue.call_method0("empty")?.extract::<bool>()? {
         let record = queue.call_method0("get_nowait")?;
-        messages.push(printable_lines(
-            &record.call_method0("getMessage")?.extract::<String>()?,
-        ));
+        let message = record.call_method0("getMessage")?.extract::<String>()?;
+        messages.extend(
+            message
+                .split('\n')
+                .map(|line| format!("  | {}", printable(line))),
+        );
     }
     if !messages.is_empty() {
         warnings.push(DiscoveryWarning {
@@ -251,7 +265,7 @@ fn resolve_requirements(
             for requirement in requirements {
                 parse_requirement(requirement, None, false, &mut inputs)?;
             }
-            warnings.append(&mut inputs.warnings);
+            append_index_warnings(&mut inputs, warnings);
             let directory = private_tempdir()?;
             let path = directory.path().join("pyproject.toml");
             fs::write(&path, render_pyproject(&inputs))?;
@@ -260,6 +274,19 @@ fn resolve_requirements(
             resolve_pyproject(py, &path, None, false)?
         };
     adapt_result(&result)
+}
+
+fn append_index_warnings(inputs: &mut Inputs, warnings: &mut Vec<DiscoveryWarning>) {
+    warnings.append(&mut inputs.warnings);
+    if inputs.skipped_index_warnings != 0 {
+        warnings.push(DiscoveryWarning {
+            message: format!(
+                "Warning: from-index ignored more index option lines in requirements files ({})\n",
+                inputs.skipped_index_warnings
+            ),
+            failure: true,
+        });
+    }
 }
 
 // The generated project includes requirements and index URLs from private files and variables.
@@ -346,7 +373,10 @@ fn parse_requirements_file(
     // cycle and parse-once checks follow links.
     let path = std::path::absolute(path)?;
     let error = |error: std::io::Error| {
-        Error::message(format!("requirements file {}: {error}", path.display()))
+        Error::message(format!(
+            "requirements file {}: {error}",
+            printable_path(&path)
+        ))
     };
     let mut location = Location {
         file: &path,
@@ -367,7 +397,7 @@ fn parse_requirements_file(
     if stack.contains(&file) {
         return Err(Error::message(format!(
             "recursive requirements include: {}",
-            path.display()
+            printable_path(&path)
         )));
     }
     // A repeated include adds the same entries, and a file reached along many include paths
@@ -378,7 +408,7 @@ fn parse_requirements_file(
     if stack.len() == MAX_DEPTH {
         return Err(Error::message(format!(
             "requirements include nested deeper than {MAX_DEPTH} levels: {}",
-            path.display()
+            printable_path(&path)
         )));
     }
     stack.push(file);
@@ -448,12 +478,14 @@ fn parse_requirements_line(
             Some(option) if option.starts_with("-i") => ("-i", "--index-url"),
             _ => return Ok(()),
         };
+        if inputs.warnings.len() == 3 {
+            inputs.skipped_index_warnings += 1;
+            return Ok(());
+        }
         inputs.warnings.push(DiscoveryWarning {
             message: format!(
-                "Warning: {}:{}: from-index ignores {option} in requirements files; pass {flag} on \
-                 the command line\n",
-                location.file.display(),
-                location.line
+                "Warning: {location}: from-index ignores {option} in requirements files; pass {flag} on \
+                 the command line\n"
             ),
             failure: true,
         });
@@ -468,9 +500,7 @@ fn parse_requirements_line(
 fn include_path(value: &str, location: Location<'_>) -> Result<PathBuf, Error> {
     if has_url_scheme(value) {
         return Err(Error::message(format!(
-            "{}:{}: a requirements include must be a local path, not a URL",
-            location.file.display(),
-            location.line
+            "{location}: a requirements include must be a local path, not a URL"
         )));
     }
     Ok(lexical_absolute(&location.directory().join(value))?)
@@ -508,8 +538,7 @@ fn parse_requirement(
     // The parser reads an extras list and a whitespace run in a URL in quadratic time, so a
     // requirement over either limit is rejected before parsing and located like an invalid one.
     if oversized_requirement(raw) {
-        let place = location
-            .map_or_default(|location| format!("{}:{}: ", location.file.display(), location.line));
+        let place = location.map_or_default(|location| format!("{location}: "));
         return Err(Error::message(format!(
             "{place}requirement is longer than {MAX_REQUIREMENT_LENGTH} bytes before its marker \
              or has more than {MAX_WHITESPACE_RUN} whitespace characters in a row after its '@'"
@@ -518,13 +547,9 @@ fn parse_requirement(
     // The parser's error repeats the whole input. An include can name a file that holds a
     // credential rather than requirements, so a line read from a file is reported by location.
     let invalid = |error: String| {
-        Error::message(location.map_or(error, |location| {
-            format!(
-                "{}:{}: invalid requirement",
-                location.file.display(),
-                location.line
-            )
-        }))
+        Error::message(
+            location.map_or(error, |location| format!("{location}: invalid requirement")),
+        )
     };
     // pep508_rs would fold the marker into a decision diagram that its length does not bound, so
     // it parses the requirement without the marker, which reaches the resolver as written.
@@ -533,7 +558,7 @@ fn parse_requirement(
         .map_err(|error| error.to_string())
         .and_then(|requirement| match marker {
             Some(marker) if Marker::parse(marker, None).is_none() => {
-                Err(format!("invalid marker: {}", marker.trim()))
+                Err(format!("invalid marker: {}", printable(marker.trim())))
             }
             _ => Ok(requirement),
         });
@@ -555,7 +580,8 @@ fn parse_requirement(
         }
         if !requirement.extras.is_empty() {
             return Err(Error::message(format!(
-                "the index resolver cannot constrain extras: {raw}"
+                "the index resolver cannot constrain extras: {}",
+                printable(raw)
             )));
         }
         inputs.constraints.push(with_marker(&requirement, marker));
@@ -587,7 +613,8 @@ fn translate_source(raw: &str, base: &Path, inputs: &mut Inputs) -> Result<(), E
             return Ok(());
         }
         return Err(Error::message(format!(
-            "VCS requirement needs an explicit name (use 'name @ git+...' or '#egg=name'): {raw}"
+            "VCS requirement needs an explicit name (use 'name @ git+...' or '#egg=name'): {}",
+            printable(raw)
         )));
     }
     add_local_source(raw, base, false, inputs)
@@ -615,7 +642,8 @@ fn translate_url(name: String, url: &VerbatimUrl, inputs: &mut Inputs) -> Result
         return add_local_source_path(&file_url_path(&expand_env_vars(&value))?, false, inputs);
     }
     Err(Error::message(format!(
-        "URL requirements are not supported by the index resolver: {name} @ {value}"
+        "URL requirements are not supported by the index resolver: {name} @ {}",
+        printable(&value)
     )))
 }
 
@@ -630,7 +658,7 @@ fn add_local_source(
     } else if has_url_scheme(raw) {
         return Err(Error::message(format!(
             "URL requirements are not supported by the index resolver: {}",
-            without_credentials(raw.to_string())
+            printable(&without_credentials(raw.to_string()))
         )));
     } else {
         let path = PathBuf::from(raw);
@@ -646,7 +674,7 @@ fn add_local_source(
 // pip's url_to_path keeps the path of a file: URL that has no authority as written, so
 // file:pkg and file:./pkg stay relative and resolve against the working directory.
 fn file_url_path(url: &str) -> Result<PathBuf, Error> {
-    let invalid = || Error::message(format!("invalid local file URL: {url}"));
+    let invalid = || Error::message(format!("invalid local file URL: {}", printable(url)));
     match url.get("file:".len()..) {
         Some(path) if !path.starts_with("//") => {
             let path = path.find(['?', '#']).map_or(path, |end| &path[..end]);
@@ -684,7 +712,10 @@ fn add_local_source_path(path: &Path, editable: bool, inputs: &mut Inputs) -> Re
     // std's canonicalize gives a \\?\ path on Windows, where "." does not resolve, so the build
     // frontend rejects backend-path = ["."]; dunce returns the plain form when one exists.
     let error = |error: std::io::Error| {
-        Error::message(format!("editable/local source {}: {error}", path.display()))
+        Error::message(format!(
+            "editable/local source {}: {error}",
+            printable_path(path)
+        ))
     };
     let path = lexical_absolute(path).map_err(error)?;
     if let Some(&index) = inputs.local_source_indices.get(&path) {
@@ -701,7 +732,7 @@ fn add_local_source_path(path: &Path, editable: bool, inputs: &mut Inputs) -> Re
     if !pyproject.is_file() {
         return Err(Error::message(format!(
             "editable/local source must be a directory with a pyproject.toml: {}",
-            path.display()
+            printable_path(&path)
         )));
     }
     let project = read_pyproject(&pyproject)?;
@@ -712,7 +743,7 @@ fn add_local_source_path(path: &Path, editable: bool, inputs: &mut Inputs) -> Re
             Error::message(format!(
                 "cannot determine package name for editable/local source {}: \
                  its pyproject.toml has no [project].name",
-                path.display()
+                printable_path(&path)
             ))
         })?;
     let index = inputs.local_sources.len();
@@ -741,14 +772,16 @@ fn validate_vcs_pin(url: &str) -> Result<(), Error> {
                 .all(|character| character.is_ascii_hexdigit())
     }) {
         return Err(Error::message(format!(
-            "VCS requirement must be pinned to a full commit sha: {url}"
+            "VCS requirement must be pinned to a full commit sha: {}",
+            printable(url)
         )));
     }
     Ok(())
 }
 
 fn read_pyproject(path: &Path) -> Result<PyProject, Error> {
-    Ok(toml::from_str(&fs::read_to_string(path)?)?)
+    let content = fs::read_to_string(path)?;
+    toml::from_str(&content).map_err(|error| Error::malformed_toml(&content, &error))
 }
 
 fn render_pyproject(inputs: &Inputs) -> String {
@@ -966,7 +999,7 @@ fn require_file(path: &Path) -> Result<&Path, Error> {
     if let Some(url) = path.to_str().filter(|text| has_url_scheme(text)) {
         return Err(Error::message(format!(
             "source file must be a local path, not a URL: {}",
-            without_credentials(url.to_string())
+            printable(&without_credentials(url.to_string()))
         )));
     }
     if path.is_file() {
@@ -974,7 +1007,7 @@ fn require_file(path: &Path) -> Result<&Path, Error> {
     } else {
         Err(Error::message(format!(
             "source file does not exist: {}",
-            path.display()
+            printable_path(path)
         )))
     }
 }
