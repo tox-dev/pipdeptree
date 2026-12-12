@@ -1,2 +1,2 @@
 Reuse fully expanded shared dependency subtrees in text, rich, and freeze output with ``--depth``.
-A cycle through a non-root package can still expand again if a later visit has more levels available.
+If the limit cuts a cycle short, a later visit with more levels available can still show the missing branches.

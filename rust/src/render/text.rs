@@ -1,5 +1,5 @@
 use std::cell::OnceCell;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write as _;
 
 use crate::Error;
@@ -35,7 +35,8 @@ pub(super) fn render(
         color,
         unicode: is_unicode(&options.encoding),
         root: None,
-        path: HashSet::new(),
+        path: HashMap::new(),
+        pending: HashMap::new(),
         expanded: HashMap::new(),
         suffixes: Vec::from_fn(graph.nodes.len(), |_| OnceCell::new()),
         lines: Vec::new(),
@@ -48,7 +49,7 @@ pub(super) fn render(
             match root {
                 ReverseRoot::Installed(index) => {
                     renderer.lines.push(renderer.root_label(index));
-                    renderer.path.insert(index);
+                    renderer.path.insert(index, 0);
                     renderer.root = Some(index);
                     renderer.walk_reverse_parents(graph.parents(index), "", 0)?;
                 }
@@ -69,7 +70,7 @@ pub(super) fn render(
         renderer.lines.push(renderer.root_label(root));
         renderer.path.clear();
         renderer.expanded.clear();
-        renderer.path.insert(root);
+        renderer.path.insert(root, 0);
         renderer.root = Some(root);
         if options.reverse {
             renderer.walk_reverse_parents(graph.parents(root), "", 0)?;
@@ -80,9 +81,26 @@ pub(super) fn render(
     Ok(renderer.lines.join("\n"))
 }
 
-enum Visit {
-    Expand,
-    Repeat { complete: bool },
+type Subtree = (usize, Option<BTreeSet<String>>);
+
+// A cycle depends on the shallowest ancestor it reaches until that ancestor's other
+// branches have been checked for truncation.
+#[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
+enum Coverage {
+    Truncated,
+    Pending(usize),
+    Complete,
+}
+
+struct Expansion {
+    levels: usize,
+    coverage: Coverage,
+}
+
+impl Expansion {
+    fn covers(&self, levels: usize) -> bool {
+        self.levels >= levels || self.coverage != Coverage::Truncated
+    }
 }
 
 struct TreeRenderer<'a> {
@@ -93,10 +111,9 @@ struct TreeRenderer<'a> {
     color: bool,
     unicode: bool,
     root: Option<usize>,
-    path: HashSet<usize>,
-    // A complete subtree covers any later visit, even one with more levels left.
-    // Incomplete subtrees record the number of levels they had instead.
-    expanded: HashMap<(usize, Option<BTreeSet<String>>), usize>,
+    path: HashMap<usize, usize>,
+    pending: HashMap<usize, Vec<Subtree>>,
+    expanded: HashMap<Subtree, Expansion>,
     // A package appears on a line for every edge that reaches it, and building its suffix costs
     // the stored length of its metadata values, so each package builds it once per render.
     suffixes: Vec<OnceCell<String>>,
@@ -127,13 +144,17 @@ impl<'a> TreeRenderer<'a> {
         incoming: Option<&'a Dependency>,
         prefix: &str,
         depth: usize,
-    ) -> Result<bool, Error> {
+    ) -> Result<Coverage, Error> {
         let mut children = incoming.map_or_else(
             || self.graph.expanded_children(parent),
             |incoming| self.graph.children(incoming),
         );
         if self.options.depth.is_some_and(|limit| depth >= limit) {
-            return Ok(children.next().is_none());
+            return Ok(if children.next().is_none() {
+                Coverage::Complete
+            } else {
+                Coverage::Truncated
+            });
         }
         let children = children.collect::<Vec<_>>();
         let unique = (self.style == TextStyle::Rich
@@ -142,16 +163,15 @@ impl<'a> TreeRenderer<'a> {
         if !children.is_empty() {
             check_tree_depth(depth + 1)?;
         }
-        let mut complete = true;
+        let mut coverage = Coverage::Complete;
         let count = children.len();
         for (position, dependency) in children.into_iter().enumerate() {
             let last = position + 1 == count;
             let extras = dependency.target.map(|_| dependency.requested_extras());
             let visit = dependency
                 .target
-                .map(|child| self.visit(child, dependency, extras.as_ref(), depth + 1));
-            let repeated = matches!(visit, Some(Visit::Repeat { .. }))
-                && self.graph.children(dependency).next().is_some();
+                .and_then(|child| self.visit(child, dependency, extras.as_ref(), depth + 1));
+            let repeated = visit.is_some() && self.graph.children(dependency).next().is_some();
             let label = self.dependency_label(
                 dependency,
                 dependency
@@ -161,28 +181,23 @@ impl<'a> TreeRenderer<'a> {
             self.lines.push(format!(
                 "{}{label}{}",
                 tree_prefix(prefix, self.style, last, self.color, self.unicode),
-                self.repeat_marker(repeated)
+                self.repeat_marker(repeated, depth + 1)
             ));
             let Some(child) = dependency.target else {
                 continue;
             };
-            if let Some(Visit::Repeat { complete: shown }) = visit {
-                complete &= shown || !repeated;
+            if let Some(shown) = visit {
+                if repeated {
+                    coverage = coverage.min(shown);
+                }
                 continue;
             }
-            // A line for a package the walk is below leaves it on the path for the outer line.
-            let entered = self.path.insert(child);
+            self.path.entry(child).or_insert(depth + 1);
             let next_prefix = format!("{}{}", prefix, continuation(self.style, last, self.unicode));
             let shown = self.walk_forward(child, Some(dependency), &next_prefix, depth + 1)?;
-            complete &= shown;
-            if shown && self.options.depth.is_some() {
-                self.expanded.insert((child, extras), usize::MAX);
-            }
-            if entered {
-                self.path.remove(&child);
-            }
+            coverage = coverage.min(self.finish((child, extras), depth + 1, shown));
         }
-        Ok(complete)
+        Ok(coverage)
     }
 
     fn visit(
@@ -191,13 +206,9 @@ impl<'a> TreeRenderer<'a> {
         dependency: &Dependency,
         extras: Option<&BTreeSet<String>>,
         depth: usize,
-    ) -> Visit {
-        let Some(levels) = self.options.depth.map_or(Some(usize::MAX), |limit| {
-            limit.checked_sub(depth).filter(|levels| *levels > 0)
-        }) else {
-            return Visit::Expand;
-        };
-        if self.path.contains(&node)
+    ) -> Option<Coverage> {
+        let levels = self.options.depth.map_or(usize::MAX, |limit| limit - depth);
+        if let Some(&ancestor) = self.path.get(&node)
             && listed_above(
                 self.graph,
                 self.options,
@@ -206,28 +217,61 @@ impl<'a> TreeRenderer<'a> {
                 || {
                     self.expanded
                         .get(&(node, None))
-                        .is_some_and(|shown| *shown >= levels)
+                        .is_some_and(|shown| shown.covers(levels))
                 },
             )
         {
-            // An ancestor other than the root may be cut short. A later visit outside its
-            // path must still be able to reach the part hidden by the limit.
-            return Visit::Repeat {
-                complete: self.options.depth.is_none() || self.root == Some(node),
-            };
+            return Some(if ancestor == 0 {
+                Coverage::Complete
+            } else if self.options.reverse {
+                self.expanded[&(node, None)].coverage
+            } else {
+                Coverage::Pending(ancestor)
+            });
         }
-        let shown = self.expanded.entry((node, extras.cloned())).or_default();
-        if *shown >= levels {
-            return Visit::Repeat {
-                complete: *shown == usize::MAX,
-            };
+        let key = (node, extras.cloned());
+        if let Some(shown) = self.expanded.get(&key)
+            && shown.covers(levels)
+        {
+            return Some(shown.coverage);
         }
-        *shown = levels;
-        Visit::Expand
+        if levels > 0 {
+            self.expanded.insert(
+                key,
+                Expansion {
+                    levels,
+                    coverage: Coverage::Pending(depth),
+                },
+            );
+        }
+        None
     }
 
-    const fn repeat_marker(&self, repeated: bool) -> &'static str {
-        if repeated && !matches!(self.style, TextStyle::Frozen) {
+    fn finish(&mut self, key: Subtree, depth: usize, mut coverage: Coverage) -> Coverage {
+        if self.path[&key.0] == depth {
+            self.path.remove(&key.0);
+        }
+        if self.options.depth == Some(depth) {
+            return coverage;
+        }
+        if coverage == Coverage::Pending(depth) {
+            coverage = Coverage::Complete;
+        }
+        let waiting = self.pending.remove(&depth).unwrap_or_default();
+        for subtree in waiting.into_iter().chain([key]) {
+            self.expanded
+                .get_mut(&subtree)
+                .expect("visited subtree")
+                .coverage = coverage;
+            if let Coverage::Pending(ancestor) = coverage {
+                self.pending.entry(ancestor).or_default().push(subtree);
+            }
+        }
+        coverage
+    }
+
+    fn repeat_marker(&self, repeated: bool, depth: usize) -> &'static str {
+        if repeated && self.options.depth != Some(depth) && self.style != TextStyle::Frozen {
             " (*)"
         } else {
             ""
@@ -239,43 +283,43 @@ impl<'a> TreeRenderer<'a> {
         parents: Vec<(usize, &Dependency)>,
         prefix: &str,
         depth: usize,
-    ) -> Result<bool, Error> {
+    ) -> Result<Coverage, Error> {
         if self.options.depth.is_some_and(|limit| depth >= limit) {
-            return Ok(parents.is_empty());
+            return Ok(if parents.is_empty() {
+                Coverage::Complete
+            } else {
+                Coverage::Truncated
+            });
         }
         if !parents.is_empty() {
             check_tree_depth(depth + 1)?;
         }
-        let mut complete = true;
+        let mut coverage = Coverage::Complete;
         let count = parents.len();
         for (position, (parent, dependency)) in parents.into_iter().enumerate() {
             let last = position + 1 == count;
             let required_extras = reverse_required_extras(self.graph, parent, dependency);
             let visit = self.visit(parent, dependency, required_extras.as_ref(), depth + 1);
             let grandparents = self.graph.parents_for(parent, required_extras.as_ref());
-            let repeated = matches!(visit, Visit::Repeat { .. }) && !grandparents.is_empty();
+            let repeated = visit.is_some() && !grandparents.is_empty();
             self.lines.push(format!(
                 "{}{}{}",
                 tree_prefix(prefix, self.style, last, self.color, self.unicode),
                 self.reverse_label(parent, dependency),
-                self.repeat_marker(repeated)
+                self.repeat_marker(repeated, depth + 1)
             ));
-            if let Visit::Repeat { complete: shown } = visit {
-                complete &= shown || !repeated;
+            if let Some(shown) = visit {
+                if repeated {
+                    coverage = coverage.min(shown);
+                }
                 continue;
             }
-            let entered = self.path.insert(parent);
+            self.path.entry(parent).or_insert(depth + 1);
             let next_prefix = format!("{}{}", prefix, continuation(self.style, last, self.unicode));
             let shown = self.walk_reverse_parents(grandparents, &next_prefix, depth + 1)?;
-            complete &= shown;
-            if shown && self.options.depth.is_some() {
-                self.expanded.insert((parent, required_extras), usize::MAX);
-            }
-            if entered {
-                self.path.remove(&parent);
-            }
+            coverage = coverage.min(self.finish((parent, required_extras), depth + 1, shown));
         }
-        Ok(complete)
+        Ok(coverage)
     }
 
     fn reverse_label(&self, parent: usize, dependency: &Dependency) -> String {

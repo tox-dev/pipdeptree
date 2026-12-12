@@ -187,8 +187,10 @@ fn prints_each_edge_of_a_root_once(#[case] args: &[&str]) {
 fn keeps_every_edge_of_a_cycle(#[case] args: &[&str], #[case] expected: &str) {
     let site = crossed_cycle_site();
     let output = execute(&site, args);
+    let limited = execute(&site, &[args, &["--depth", "10"]].concat());
 
     assert_eq!(text(&output), expected);
+    assert_eq!(text(&limited), expected);
 }
 
 // Nothing outside x and y requires them, so no root of the rest of the environment reaches them.
@@ -482,16 +484,21 @@ fn lists_a_complete_subtree_once_with_a_depth_limit(#[case] args: &[&str]) {
     assert_eq!(text(&limited), text(&unlimited));
 }
 
-#[test]
-fn lists_a_complete_subtree_once_in_reverse_with_a_depth_limit() {
+#[rstest]
+#[case::plain(&["library", "plugin"], "3")]
+#[case::cycle(&["library", "plugin", "shared"], "10")]
+fn lists_a_complete_subtree_once_in_reverse_with_a_depth_limit(
+    #[case] requirements: &[&str],
+    #[case] depth: &str,
+) {
     let site = super::PackageSite::new();
     write_requiring(&site, "library", &[] as &[&str]);
     write_requiring(&site, "plugin", &["library"]);
-    write_requiring(&site, "shared", &["library", "plugin"]);
+    write_requiring(&site, "shared", requirements);
     write_requiring(&site, "tool", &["shared"]);
 
     let unlimited = execute(&site, &["--reverse"]);
-    let limited = execute(&site, &["--reverse", "--depth", "3"]);
+    let limited = execute(&site, &["--reverse", "--depth", depth]);
 
     assert_eq!(text(&limited).matches("tool").count(), 1);
     assert_eq!(text(&limited), text(&unlimited));
