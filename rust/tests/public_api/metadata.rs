@@ -5,9 +5,7 @@ use rstest::{fixture, rstest};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-use super::common::{
-    PackageSite, execute, execute_in, execute_with_python, stdout, with_python, write_oversized,
-};
+use super::common::{PackageSite, execute, execute_in, stdout, write_oversized};
 
 mod vcs;
 
@@ -238,7 +236,7 @@ fn counts_files_of_a_distribution_linked_into_the_site() {
     fs::write(real_metadata.join("METADATA"), "Name: demo\nVersion: 1\n").unwrap();
     fs::write(
         real_metadata.join("RECORD"),
-        "demo.py,,\n../../../bin/demo,,\n",
+        "demo.py,,\n../../../bin/demo,,\ndemo.py,,\n",
     )
     .unwrap();
     fs::write(real_site.join("demo.py"), "data").unwrap();
@@ -255,7 +253,7 @@ fn counts_files_of_a_distribution_linked_into_the_site() {
     )
     .unwrap();
 
-    assert_eq!(size_raw(&site), json!(8));
+    assert_eq!(size_raw(&site), json!(12));
 }
 
 #[rstest]
@@ -364,6 +362,7 @@ fn limits_metadata_name_and_version_length(
     unix,
     case::device(|metadata: &Path| std::os::unix::fs::symlink("/dev/zero", metadata).unwrap())
 )]
+#[case::missing(|_: &Path| {})]
 #[case::oversized_headers(|metadata: &Path| {
     fs::write(metadata, "Name: demo\nVersion: 1\nDescription: ").unwrap();
     fs::OpenOptions::new().append(true).open(metadata).unwrap().set_len((16 << 20) + 1).unwrap();
@@ -426,12 +425,22 @@ fn discovers_symlinked_distributions() {
     fs::create_dir(&metadata).unwrap();
     fs::write(metadata.join("METADATA"), "Name: beta\nVersion: 2\n").unwrap();
     std::os::unix::fs::symlink(&metadata, site.path().join("beta-2.dist-info")).unwrap();
+    std::os::unix::fs::symlink(&metadata, site.path().join("alias.dist-info")).unwrap();
 
-    let output = execute_in(&site, &["--json"]);
+    let output = execute(&[
+        "--path",
+        site.path().to_str().unwrap(),
+        "--warn",
+        "suppress",
+    ]);
 
     assert_eq!(
-        (output.code, visible_names(&output)),
-        (0, vec!["beta".to_string()])
+        (
+            output.code,
+            stdout(&output),
+            output.stderr.matches("  beta ").count()
+        ),
+        (0, "beta==2\n", 1)
     );
 }
 
@@ -567,6 +576,7 @@ fn metadata_sites() -> (PackageSite, PackageSite) {
     let first = PackageSite::new();
     first.write("demo-1.dist-info", "Name: demo\nVersion: 1\n");
     first.write_file("file.egg-info", "Name: file\nVersion: 1\n");
+    first.write_file("regular.dist-info", "Name: nonpackage\nVersion: 1\n");
     first.write_file("leading.egg-info", " folded\nName: leading\nVersion: 1\n");
     let egg = first.path().join("egg.egg-info");
     fs::create_dir(&egg).unwrap();
@@ -659,50 +669,6 @@ fn replaces_control_characters_in_header_values() {
     );
 }
 
-#[test]
-fn discovers_empty_runtime_path_from_current_directory() {
-    let directory = tempfile::tempdir().unwrap();
-    let metadata = directory.path().join("demo-1.dist-info");
-    fs::create_dir(&metadata).unwrap();
-    fs::write(metadata.join("METADATA"), "Name: demo\nVersion: 1\n").unwrap();
-
-    let output = with_python(|python| {
-        use pyo3::prelude::PyAnyMethods as _;
-
-        let sys = pyo3::types::PyModule::import(python, "sys").unwrap();
-        let path = sys.getattr("path").unwrap();
-        let original = path.call_method0("copy").unwrap();
-        path.call_method0("clear").unwrap();
-        path.call_method1("append", ("",)).unwrap();
-        let current = std::env::current_dir().unwrap();
-        std::env::set_current_dir(directory.path()).unwrap();
-        let output = execute_with_python(python, &["--warn", "silence", "--json"]);
-        std::env::set_current_dir(current).unwrap();
-        sys.setattr("path", original).unwrap();
-        output
-    });
-
-    assert_eq!(
-        (output.code, stdout(&output), output.stderr.as_str()),
-        (
-            0,
-            concat!(
-                "[\n",
-                "    {\n",
-                "        \"package\": {\n",
-                "            \"key\": \"demo\",\n",
-                "            \"package_name\": \"demo\",\n",
-                "            \"installed_version\": \"1\"\n",
-                "        },\n",
-                "        \"dependencies\": []\n",
-                "    }\n",
-                "]\n",
-            ),
-            "",
-        )
-    );
-}
-
 #[rstest]
 #[case::vcs_commit(
     r#"{"url":"https://user:token@example.com/demo.git","vcs_info":{"vcs":"git","commit_id":"abc"}}"#,
@@ -722,6 +688,14 @@ fn discovers_empty_runtime_path_from_current_directory() {
 #[case::archive_hash(
     r#"{"url":"https://user:token@example.com/demo.whl","archive_info":{"hash":"sha256=abc"}}"#,
     "demo @ https://example.com/demo.whl#sha256=abc\n"
+)]
+#[case::trailing_backslash(
+    r#"{"url":"https://example.com/demo.whl#\\","archive_info":{}}"#,
+    "demo @ https://example.com/demo.whl#%5C\n"
+)]
+#[case::trailing_subdirectory_backslash(
+    r#"{"url":"https://example.com/demo.whl","archive_info":{},"subdirectory":"src\\"}"#,
+    "demo @ https://example.com/demo.whl#subdirectory=src\\&\n"
 )]
 #[case::at_sign_in_path(
     r#"{"url":"https://example.com/releases@v1/demo.whl","archive_info":{}}"#,

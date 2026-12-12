@@ -324,15 +324,7 @@ fn prepare_graph(
     );
     let (filter_spec, requested_extras) = FilterSpec::from_options(options);
     graph.apply_global_extras(&requested_extras);
-    let filtered = |graph: &mut Graph, stderr: String, warned: bool| {
-        graph
-            .apply_filters(&filter_spec)
-            .map_err(|error| filter_failure(&error, ctx, stderr, warned))
-    };
     // Warnings cover the whole environment, so filters wait for them.
-    if ctx.warning_mode == WarningMode::Silence {
-        filtered(&mut graph, stderr.clone(), warned)?;
-    }
     if ctx.warning_mode != WarningMode::Silence {
         graph.validate();
         for warning in &graph.warnings {
@@ -344,7 +336,9 @@ fn prepare_graph(
             stderr.push('\n');
             warned = true;
         }
-        filtered(&mut graph, stderr.clone(), warned)?;
+    }
+    if let Err(error) = graph.apply_filters(&filter_spec) {
+        return Err(filter_failure(&error, ctx, stderr, warned));
     }
     Ok(Prepared {
         graph,
