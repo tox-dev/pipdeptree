@@ -158,7 +158,9 @@ class _SummaryResult(str):  # ruff:ignore[subclass-builtin,non-empty-init-module
             for line in self.removesuffix("\n").split("\n")
             for label, _, value in (line.partition(":"),)
         )
-        html = f"<table>\n<tr><th>metric</th><th>value</th></tr>\n{rows}\n</table>"
+        html = (
+            f'<table class="tex2jax_ignore mathjax_ignore">\n<tr><th>metric</th><th>value</th></tr>\n{rows}\n</table>'
+        )
         return _filter_bundle({"text/html": html, "text/plain": str(self)}, include, exclude)
 
 
