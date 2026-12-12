@@ -187,8 +187,10 @@ fn prints_each_edge_of_a_root_once(#[case] args: &[&str]) {
 fn keeps_every_edge_of_a_cycle(#[case] args: &[&str], #[case] expected: &str) {
     let site = crossed_cycle_site();
     let output = execute(&site, args);
+    let limited = execute(&site, &[args, &["--depth", "10"]].concat());
 
     assert_eq!(text(&output), expected);
+    assert_eq!(text(&limited), expected);
 }
 
 // Nothing outside x and y requires them, so no root of the rest of the environment reaches them.
@@ -462,6 +464,62 @@ fn expands_a_repeated_subtree_again_where_depth_leaves_more_levels() {
             "      - e [required: Any, installed: 1]\n",
         )
     );
+}
+
+#[rstest]
+#[case::text(&[])]
+#[case::rich(&["--output", "rich"])]
+#[case::freeze(&["--freeze"])]
+fn lists_a_complete_subtree_once_with_a_depth_limit(#[case] args: &[&str]) {
+    let site = super::PackageSite::new();
+    write_requiring(&site, "app", &["plugin", "shared"]);
+    write_requiring(&site, "plugin", &["shared"]);
+    write_requiring(&site, "shared", &["support"]);
+    write_requiring(&site, "support", &[] as &[&str]);
+
+    let unlimited = execute(&site, args);
+    let limited = execute(&site, &[args, &["--depth", "3"]].concat());
+
+    assert_eq!(text(&limited).matches("support").count(), 1);
+    assert_eq!(text(&limited), text(&unlimited));
+}
+
+#[rstest]
+#[case::plain(&["library", "plugin"], "3")]
+#[case::cycle(&["library", "plugin", "shared"], "10")]
+fn lists_a_complete_subtree_once_in_reverse_with_a_depth_limit(
+    #[case] requirements: &[&str],
+    #[case] depth: &str,
+) {
+    let site = super::PackageSite::new();
+    write_requiring(&site, "library", &[] as &[&str]);
+    write_requiring(&site, "plugin", &["library"]);
+    write_requiring(&site, "shared", requirements);
+    write_requiring(&site, "tool", &["shared"]);
+
+    let unlimited = execute(&site, &["--reverse"]);
+    let limited = execute(&site, &["--reverse", "--depth", depth]);
+
+    assert_eq!(text(&limited).matches("tool").count(), 1);
+    assert_eq!(text(&limited), text(&unlimited));
+}
+
+#[test]
+fn reopens_a_cycle_that_can_now_reach_a_truncated_branch() {
+    let site = super::PackageSite::new();
+    write_requiring(&site, "app", &["adapter", "cycle"]);
+    write_requiring(&site, "adapter", &["bridge"]);
+    write_requiring(&site, "bridge", &["core"]);
+    write_requiring(&site, "core", &["cycle", "plugin"]);
+    write_requiring(&site, "cycle", &["core"]);
+    write_requiring(&site, "plugin", &["support"]);
+    write_requiring(&site, "support", &["tool"]);
+    write_requiring(&site, "tool", &["utility"]);
+    write_requiring(&site, "utility", &[] as &[&str]);
+
+    let output = execute(&site, &["--depth", "6", "--encoding", "ascii"]);
+
+    assert!(text(&output).ends_with("            - utility [required: Any, installed: 1]\n"));
 }
 
 // Every line that shows r -> hub asks which requirements hub would list for those extras, and
