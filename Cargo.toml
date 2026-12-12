@@ -37,6 +37,9 @@ thiserror = "2.0.18"
 toml = "1.1.2"
 url = "2.5.8"
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [target.'cfg(windows)'.dependencies]
 pyo3 = { version = "0.30.1", features = ["generate-import-lib"] }
 
