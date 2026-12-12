@@ -687,8 +687,13 @@ fn add_local_source_path(path: &Path, editable: bool, inputs: &mut Inputs) -> Re
         Error::message(format!("editable/local source {}: {error}", path.display()))
     };
     let path = lexical_absolute(path).map_err(error)?;
+    if let Some(&index) = inputs.local_source_indices.get(&path) {
+        inputs.local_sources[index].editable |= editable;
+        return Ok(());
+    }
     let canonical = dunce::canonicalize(&path).map_err(error)?;
     if let Some(&index) = inputs.local_source_indices.get(&canonical) {
+        inputs.local_source_indices.insert(path, index);
         inputs.local_sources[index].editable |= editable;
         return Ok(());
     }
@@ -716,6 +721,9 @@ fn add_local_source_path(path: &Path, editable: bool, inputs: &mut Inputs) -> Re
         path: canonical.to_string_lossy().into_owned(),
         editable,
     });
+    if path != canonical {
+        inputs.local_source_indices.insert(path, index);
+    }
     inputs.local_source_indices.insert(canonical, index);
     Ok(())
 }
