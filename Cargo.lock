@@ -706,6 +706,7 @@ dependencies = [
  "cyclonedx-bom",
  "dunce",
  "glob",
+ "libc",
  "mockall",
  "pep508_rs",
  "percent-encoding",

@@ -21,7 +21,8 @@ use crate::Error;
 use crate::marker::{Marker, split_requirement};
 use crate::metadata::{
     Discovered, DiscoveryWarning, MAX_REQUIREMENT_LENGTH, MAX_WHITESPACE_RUN, Package,
-    ResolvedDeclaration, ResolvedEdge, oversized_requirement, parse_specifier, printable,
+    ResolvedDeclaration, ResolvedEdge, check_input, oversized_requirement, parse_specifier,
+    printable, read_input,
 };
 
 const RESOLVER_IMPORT_ERROR: &str =
@@ -74,9 +75,7 @@ struct Location<'a> {
 
 impl<'a> Location<'a> {
     fn directory(self) -> &'a Path {
-        self.file
-            .parent()
-            .expect("absolute source file has a parent")
+        self.file.parent().unwrap_or(self.file)
     }
 }
 
@@ -243,6 +242,8 @@ fn resolve_requirements(
     let result =
         if requirements.is_empty() && requirement_files.is_empty() && pyproject_files.len() == 1 {
             let path = require_file(&pyproject_files[0])?;
+            // Nab needs the original path to discover workspace members and relative sources.
+            check_input(path)?;
             resolve_pyproject(py, path, indexes.as_deref(), true)?
         } else {
             let mut inputs = Inputs {
@@ -401,7 +402,7 @@ fn parse_requirements_file(
         )));
     }
     stack.push(file);
-    let content = fs::read_to_string(&path).map_err(error)?;
+    let content = read_input(&path).map_err(error)?;
     let mut logical = String::new();
     for (index, raw_line) in content.lines().enumerate() {
         if logical.is_empty() {
@@ -755,7 +756,7 @@ fn validate_vcs_pin(url: &str) -> Result<(), Error> {
 }
 
 fn read_pyproject(path: &Path) -> Result<PyProject, Error> {
-    let content = fs::read_to_string(path)?;
+    let content = read_input(path)?;
     toml::from_str(&content).map_err(|error| Error::malformed_toml(&content, &error))
 }
 

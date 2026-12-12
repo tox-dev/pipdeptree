@@ -120,8 +120,12 @@ Point ``--requirements`` at a ``requirements.txt``:
 
     $ pipdeptree from-index --requirements requirements.txt
 
-pipdeptree parses the file as a standard requirements file, so a real-world one resolves as-is. Take this
-``requirements.txt``:
+Requirements files, including nested requirements and constraints, must be regular files. pipdeptree reads up to the
+reported file size and returns an error if there are more bytes. Its own reads of local project metadata and lock files
+use the same limit. With a single ``--pyproject``, pipdeptree checks the file before passing its path to Nab. Nab can
+reopen that path to read the project and discover its workspace.
+
+Take this ``requirements.txt``:
 
 .. code-block:: text
 
