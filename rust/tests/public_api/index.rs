@@ -969,6 +969,11 @@ fn names_the_malformed_project() {
     &["--index-url", "https://user:secret@override.example/simple"],
     "[('primary', 'https://override.example/simple')]"
 )]
+#[case::scoped_ipv6(
+    "",
+    &["--index-url", "http://ci:secret@[fe80::1%25lo]:9000/simple"],
+    "[('primary', 'http://[fe80::1%25lo]:9000/simple')]"
+)]
 fn resolves_pyproject_indexes(
     #[case] tool_config: &str,
     #[case] index_args: &[&str],
@@ -1222,6 +1227,18 @@ fn reports_missing_resolver_module() {
 #[case::unsupported_uppercase_scheme(
     &["from-index", "GIT+https://example.com/demo.git#egg=demo"],
     "URL requirements are not supported by the index resolver: GIT+https://example.com/demo.git#egg=demo"
+)]
+#[case::unnamed_vcs_credentials(
+    &["from-index", "git+https://ci:secret@example.com/demo.git"],
+    "): git+https://example.com/demo.git"
+)]
+#[case::unpinned_vcs_credentials(
+    &["from-index", "demo @ git+https://ci:secret@example.com/demo.git@tag"],
+    "full commit sha: git+https://example.com/demo.git@tag"
+)]
+#[case::named_url_credentials(
+    &["from-index", "demo @ https://ci:secret@example.com/demo.whl"],
+    "resolver: demo @ https://example.com/demo.whl"
 )]
 #[case::unnamed_vcs(
     &["from-index", "git+https://example.com/demo.git"],

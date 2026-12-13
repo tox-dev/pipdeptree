@@ -355,6 +355,12 @@ fn without_credentials(url: String) -> String {
                 .expect("a URL with credentials has a host");
             parsed.into()
         }
+        // The HTTP client also accepts IPv6 zone identifiers, which url rejects.
+        Err(_) if let Some((scheme, rest)) = url.split_once("://") => {
+            let (authority, tail) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
+            let host = authority.rsplit('@').next().unwrap();
+            format!("{scheme}://{host}{tail}")
+        }
         _ => url,
     }
 }
@@ -613,7 +619,7 @@ fn translate_source(raw: &str, base: &Path, inputs: &mut Inputs) -> Result<(), E
         }
         return Err(Error::message(format!(
             "VCS requirement needs an explicit name (use 'name @ git+...' or '#egg=name'): {}",
-            printable(raw)
+            printable(&without_credentials(raw.to_string()))
         )));
     }
     add_local_source(raw, base, false, inputs)
@@ -642,7 +648,7 @@ fn translate_url(name: String, url: &VerbatimUrl, inputs: &mut Inputs) -> Result
     }
     Err(Error::message(format!(
         "URL requirements are not supported by the index resolver: {name} @ {}",
-        printable(&value)
+        printable(&without_credentials(value))
     )))
 }
 
@@ -772,7 +778,7 @@ fn validate_vcs_pin(url: &str) -> Result<(), Error> {
     }) {
         return Err(Error::message(format!(
             "VCS requirement must be pinned to a full commit sha: {}",
-            printable(url)
+            printable(&without_credentials(url.to_string()))
         )));
     }
     Ok(())
