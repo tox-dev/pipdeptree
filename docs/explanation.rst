@@ -8,6 +8,9 @@ The native extension scans the selected interpreter's package paths and reads ``
 ``direct_url.json``, ``RECORD`` and legacy ``.egg-link`` files. It does not import pip or packaging. The Python layer
 starts the extension, writes its byte output and implements notebook display hooks.
 
+A legacy ``.egg-link`` identifies an editable install when its target matches the directory containing the project's
+``.egg-info``. Discovery compares absolute paths without following links and skips targets containing ``..``.
+
 .. mermaid::
 
     flowchart TD

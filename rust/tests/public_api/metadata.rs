@@ -98,6 +98,7 @@ fn renders_selected_metadata_and_size() {
 )]
 #[case::above_prefix("lib/python3.14/site-packages", "../../../../outside", "../outside", 0)]
 #[case::above_target_directory("target", "../outside", "outside", 0)]
+#[case::reenters_target_directory("target", "../target/demo.py", "target/demo.py", 0)]
 #[case::beside_a_bare_site_packages("home/site-packages", "../private", "home/private", 0)]
 fn counts_record_rows_inside_the_installation_prefix(
     #[case] site: &str,
@@ -174,7 +175,14 @@ fn ignores_absolute_record_rows_outside_the_site(outside_file: (TempDir, PathBuf
     site.write_file("demo.py", "data");
 
     assert_eq!(
-        sized_distribution(site.path(), &format!("demo.py,,\n{},,\n", file.display())),
+        sized_distribution(
+            site.path(),
+            &format!(
+                "{},,\n{},,\n",
+                site.path().join("demo.py").display(),
+                file.display()
+            )
+        ),
         json!(4)
     );
 }
@@ -1140,6 +1148,7 @@ fn ignores_empty_legacy_editable_links() {
 #[rstest]
 #[case::dist_info("demo-1.dist-info/METADATA", ".")]
 #[case::another_directory("demo-1.egg-info/PKG-INFO", "other")]
+#[case::detour("demo-1.egg-info/PKG-INFO", "other/..")]
 fn ignores_legacy_editable_links_of_other_installs(#[case] metadata: &str, #[case] link: &str) {
     let site = PackageSite::new();
     let metadata = site.path().join(metadata);
