@@ -55,7 +55,8 @@ Pass at least one source. Each edge shows the range its parent requires and the 
 for example ``[required: <5,>=4, candidate: 4.15.1]``. An unrestricted dependency reads ``required: Any``. A package
 may appear more than once under the same parent when several active requirements declare it. ``--json`` and
 ``--json-tree`` include each requirement's marker and extra information in a ``declaration`` object. These values come
-from the selected resolve, not packages installed on your machine.
+from the selected resolve, not packages installed on your machine. pipdeptree replaces control characters other than
+tabs with U+FFFD in these fields.
 
 Nab caches index responses and package metadata for repeat runs. ``from-index`` uses ``NAB_CACHE_DIR`` when set, then
 ``$XDG_CACHE_HOME/nab`` or ``~/.cache/nab``. A relative ``XDG_CACHE_HOME`` is ignored. Set ``NAB_CACHE_DIR`` to keep the

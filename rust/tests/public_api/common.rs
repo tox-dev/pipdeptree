@@ -225,6 +225,17 @@ def resolved(
             dependency_name="child",
         ),
     )
+    if '"controls"' in source:
+        condition = 'sys_platform != "other\x7f\x9fos"'
+        child_requirements = (
+            DependencyDeclaration(
+                requirement_text=f"child; {condition}",
+                dependency_specifier="",
+                parent_name="parent",
+                dependency_name="child",
+                requirement_condition=condition,
+            ),
+        )
     if '"parent[feature]"' in source or chain:
         condition = 'extra == "feature" or extra == "other"' if chain else 'extra == "feature"'
         child_requirements += (
