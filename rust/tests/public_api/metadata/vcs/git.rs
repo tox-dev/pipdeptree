@@ -432,6 +432,12 @@ enum LinkedRef {
     "git+https://host/path@",
     true
 )]
+#[case::helper(
+    GitRemote::Value("https::https://ci:token@host/path"),
+    "invalid URI",
+    false
+)]
+#[case::extra_slash(GitRemote::Value("https:///ci:token@host/path"), "invalid URI", false)]
 #[case::environment_credentials(
     GitRemote::Value("https://${USER}:${TOKEN}@host/path"),
     "git+https://${USER}:${TOKEN}@host/path@",
