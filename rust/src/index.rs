@@ -22,8 +22,8 @@ use crate::Error;
 use crate::marker::{Marker, split_requirement};
 use crate::metadata::{
     Discovered, DiscoveryWarning, MAX_REQUIREMENT_LENGTH, MAX_WHITESPACE_RUN, Package,
-    ResolvedDeclaration, ResolvedEdge, check_input, oversized_requirement, parse_specifier,
-    printable, read_input,
+    ResolvedDeclaration, ResolvedEdge, oversized_requirement, parse_specifier, printable,
+    read_input,
 };
 
 const RESOLVER_IMPORT_ERROR: &str =
@@ -245,9 +245,7 @@ fn resolve_requirements(
     let result =
         if requirements.is_empty() && requirement_files.is_empty() && pyproject_files.len() == 1 {
             let path = require_file(&pyproject_files[0])?;
-            // Nab needs the original path to discover workspace members and relative sources.
-            check_input(path)?;
-            resolve_pyproject(py, path, indexes.as_deref(), true)?
+            resolve_pyproject(py, path, indexes.as_deref(), Some(&read_input(path)?))?
         } else {
             let mut inputs = Inputs {
                 indexes,
@@ -272,7 +270,7 @@ fn resolve_requirements(
             fs::write(&path, render_pyproject(&inputs))?;
             // The generated project belongs to no workspace. A workspace declared beside it
             // could replace packages from the index, so disable workspace discovery.
-            resolve_pyproject(py, &path, None, false)?
+            resolve_pyproject(py, &path, None, None)?
         };
     adapt_result(&result)
 }
@@ -834,10 +832,10 @@ fn resolve_pyproject<'py>(
     py: Python<'py>,
     path: &Path,
     indexes: Option<&[Index]>,
-    discover_workspace: bool,
+    contents: Option<&str>,
 ) -> Result<pyo3::Bound<'py, pyo3::PyAny>, Error> {
     ResolverModules::import(py)?
-        .resolve(py, path, indexes, discover_workspace)
+        .resolve(py, path, indexes, contents)
         .map_err(Error::from)
 }
 
@@ -865,13 +863,26 @@ impl<'py> ResolverModules<'py> {
         py: Python<'py>,
         path: &Path,
         indexes: Option<&[Index]>,
-        discover_workspace: bool,
+        contents: Option<&str>,
     ) -> PyResult<pyo3::Bound<'py, pyo3::PyAny>> {
         let pathlib = PyModule::import(py, "pathlib")?;
         let py_path = pathlib
             .getattr("Path")?
             .call1((path.to_string_lossy().as_ref(),))?;
-        let kwargs = [("discover_workspace", discover_workspace)].into_py_dict(py)?;
+        let kwargs = [("discover_workspace", contents.is_some())].into_py_dict(py)?;
+        if let Some(contents) = contents {
+            let document = PyModule::import(py, "nab_project.toml_io")?
+                .getattr("loads")?
+                .call1((contents,))
+                .map_err(|error| {
+                    PyValueError::new_err(format!(
+                        "{} is not valid TOML: {}",
+                        path.display(),
+                        error.value(py)
+                    ))
+                })?;
+            kwargs.set_item("project_document", document)?;
+        }
         let mut config = self
             .config
             .getattr("read_pyproject_config")?
@@ -887,7 +898,7 @@ impl<'py> ResolverModules<'py> {
             kwargs.set_item("indexes", tuple)?;
             config = config.call_method("replace", (), Some(&kwargs))?;
         }
-        let kwargs = PyDict::new(py);
+        kwargs.del_item("discover_workspace")?;
         let targets = self.config.getattr("plan_targets")?.call1((&config,))?;
         kwargs.set_item("targets", targets)?;
         kwargs.set_item("inputs", config.call_method0("resolve_inputs")?)?;

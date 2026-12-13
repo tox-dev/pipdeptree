@@ -183,8 +183,9 @@ const RESOLVER_STUB: &CStr = c_str!(
     r#"
 from __future__ import annotations
 
+import json
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from unittest.mock import create_autospec
 
@@ -205,11 +206,12 @@ def resolved(
     inputs: ResolveInputs,
     include_dependency_requirements: bool,
     cache_dir: Path,
+    project_document: Mapping[str, object] | None = None,
 ) -> ResolveResult:
     assert include_dependency_requirements
     assert isinstance(cache_dir, Path)
     resolve_module.last_cache_dir = cache_dir
-    source = path.read_text()
+    source = path.read_text() if project_document is None else json.dumps(project_document)
     if '"logs"' in source:
         logging.getLogger("nab_provider.provider").warning("Skipping logs==2: %s\n    ~~^", "d[x\x1b]0;t\x07]")
     if '"raises"' in source:
