@@ -27,6 +27,9 @@ impl super::Vcs for Hg {
         package: &str,
         root: &Path,
     ) -> VcsResult {
+        if root.join(".hg/dirstate").is_symlink() {
+            return VcsResult::error("hg", VcsError::NoRemote);
+        }
         let commit = match required_command(processes, &["parents", "--template={node}"], root) {
             Ok(commit) => commit,
             Err(error) => return VcsResult::error("hg", error),
