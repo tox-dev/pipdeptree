@@ -1,1 +1,0 @@
-Read a shared Git configuration once when freezing editables from linked worktrees.

@@ -1,2 +1,0 @@
-With a single ``--pyproject`` input, ``from-index`` now uses the contents pipdeptree checked even if another process
-replaces the file before Nab resolves its dependencies.

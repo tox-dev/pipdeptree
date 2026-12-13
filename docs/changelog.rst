@@ -6,6 +6,55 @@
 
 .. towncrier release notes start
 
+.. _release-4-2-21:
+
+*********************
+ 4.2.21 (2026-12-13)
+*********************
+
+.. _release-4-2-21-fixed:
+
+Fixed
+-----
+
+- Resolve a local project once even when multiple inputs name it. If any reference is editable, the project is editable
+  (:pr:`977`) by :user:`gaborbernat`.
+- Show the first three ignored index options in requirements files and count any additional options in one warning
+  (:pr:`976`) by :user:`gaborbernat`.
+- Reuse fully expanded shared dependency subtrees in text, rich, and freeze output with ``--depth``. If the limit cuts a
+  cycle short, a later visit with more levels available can still show the missing branches (:pr:`980`) by
+  :user:`gaborbernat`.
+- With a single ``--pyproject`` input, ``from-index`` now uses the contents pipdeptree checked even if another process
+  replaces the file before Nab resolves its dependencies (:pr:`987`) by :user:`gaborbernat`.
+- Freeze keeps the checkout commit in editable VCS requirements when a remote includes a query or a Mercurial branch
+  selector (:pr:`981`) by :user:`gaborbernat`.
+- Freeze keeps the next requirement on its own line when a direct URL or subdirectory ends in a backslash (:pr:`978`) by
+  :user:`gaborbernat`.
+- Notebook summaries keep dollar signs in license names as text when MathJax typesets the output (:pr:`974`) by
+  :user:`gaborbernat`.
+- Running ``python -m pipdeptree`` or calling ``render()`` from the Python prompt or an IPython notebook skips package
+  metadata in the working directory unless it is also on an explicit search path (:pr:`983`) by :user:`gaborbernat`.
+- Text and rich trees quote top-level package names that start with a character other than an ASCII letter or digit.
+  This keeps leading tree symbols in package names distinct from dependency branches (:pr:`973`) by :user:`gaborbernat`.
+- When a RECORD lists a symbolic link more than once, package size calculations now resolve it once and count each row
+  (:pr:`975`) by :user:`gaborbernat`.
+- When pipdeptree reads requirements, project metadata or a lock file, it requires a regular file and stops if the
+  contents exceed the reported size (:pr:`986`) by :user:`gaborbernat`.
+- When several package entries point to the same metadata path, discovery reads its headers once (:pr:`982`) by
+  :user:`gaborbernat`.
+- ``from-index`` reports malformed project TOML by line and column, escapes control characters in quoted paths and URLs,
+  and marks each line of a resolver warning with ``|`` (:pr:`979`) by :user:`gaborbernat`.
+
+.. _release-4-2-21-performance:
+
+Performance
+-----------
+
+- Reuse the resolved path when a requirements file includes the same path again (:pr:`977`) by :user:`gaborbernat`.
+- When freezing editables from the same directory outside a repository, look for a checkout once (:pr:`985`) by
+  :user:`gaborbernat`.
+- Read a shared Git configuration once when freezing editables from linked worktrees (:pr:`984`) by :user:`gaborbernat`.
+
 .. _release-4-2-20:
 
 *********************
