@@ -101,3 +101,20 @@ fn keeps_bzr_remote_links_unresolved() {
         format!("-e bzr+file://{}@42#egg=demo\n", link.display())
     );
 }
+
+#[test]
+fn skips_bzr_branch_references() {
+    let repository = tempfile::tempdir().unwrap();
+    let branch = repository.path().join(".bzr/branch");
+    fs::create_dir_all(&branch).unwrap();
+    fs::write(branch.join("location"), "../branch").unwrap();
+    let site = editable_site(repository.path());
+
+    assert_eq!(
+        freeze(&site, &MockProcesses::new()),
+        format!(
+            "# Editable bzr install with no remote (demo==1)\n-e {}/\n",
+            repository.path().display()
+        )
+    );
+}
