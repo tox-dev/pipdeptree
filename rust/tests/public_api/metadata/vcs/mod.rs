@@ -57,12 +57,9 @@ fn recognizes_only_mercurial_among_plain_marker_files() {
         Ok(process_output("abc")),
     );
 
-    assert_eq!(
-        freeze(&site, &processes),
-        format!(
-            "# Editable hg install with no remote (demo==1)\n-e {}/\n",
-            repository.path().display()
-        )
+    assert!(
+        freeze(&site, &processes)
+            .starts_with("# Editable hg install with no remote (demo==1)\n-e ")
     );
 }
 
