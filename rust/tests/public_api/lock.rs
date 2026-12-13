@@ -373,3 +373,25 @@ fn replaces_control_characters_in_unsupported_lock_versions() {
         (1, true)
     );
 }
+
+#[cfg(unix)]
+#[rstest]
+#[case::regular("project.toml")]
+#[case::missing("missing.toml")]
+fn rejects_linked_lock_files(#[case] target: &str) {
+    let directory = tempdir().unwrap();
+    let lock = directory.path().join("pylock.toml");
+    fs::write(directory.path().join("project.toml"), "packages = []\n").unwrap();
+    std::os::unix::fs::symlink(target, &lock).unwrap();
+
+    let output = execute(&["from-lock", lock.to_str().unwrap()]);
+
+    assert_eq!(
+        (output.code, stdout(&output), output.stderr.as_str()),
+        (
+            1,
+            "",
+            format!("lock file is a symbolic link: {}\n", lock.display()).as_str()
+        )
+    );
+}
