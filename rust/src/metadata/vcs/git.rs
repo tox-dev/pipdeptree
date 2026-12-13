@@ -38,8 +38,10 @@ impl super::Vcs for Git {
         ".git"
     }
 
-    fn accepts_marker(&self, path: &Path) -> bool {
-        is_git_marker(path)
+    fn accepts_file(&self, path: &Path) -> bool {
+        path.parent()
+            .and_then(|root| data_file(root, ".git"))
+            .is_some_and(|content| content.starts_with("gitdir:"))
     }
 
     fn requirement(
@@ -88,19 +90,6 @@ impl super::Vcs for Git {
         ROOT_INFO.with_borrow_mut(HashMap::clear);
         CONFIG_REMOTES.with_borrow_mut(HashMap::clear);
     }
-}
-
-// Like git, skip a `.git` that is neither a directory nor a `gitdir:` file. Following a link here
-// would make the root depend on whether the path it names exists.
-fn is_git_marker(marker: &Path) -> bool {
-    fs::symlink_metadata(marker).is_ok_and(|metadata| {
-        metadata.is_dir()
-            || (metadata.is_file()
-                && marker
-                    .parent()
-                    .and_then(|root| data_file(root, ".git"))
-                    .is_some_and(|content| content.starts_with("gitdir:")))
-    })
 }
 
 fn root_info(processes: &dyn ProcessRunner, root: &Path) -> RootInfo {

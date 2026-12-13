@@ -58,10 +58,8 @@ fn ignores_oversized_legacy_subversion_metadata() {
 }
 
 #[cfg(unix)]
-#[rstest]
-#[case::entries("entries", ".svn/entries")]
-#[case::administrative_directory("", ".svn")]
-fn ignores_linked_legacy_subversion_metadata(#[case] target: &str, #[case] link: &str) {
+#[test]
+fn ignores_linked_legacy_subversion_metadata() {
     let outside = tempfile::tempdir().unwrap();
     fs::write(
         outside.path().join("entries"),
@@ -69,9 +67,9 @@ fn ignores_linked_legacy_subversion_metadata(#[case] target: &str, #[case] link:
     )
     .unwrap();
     let repository = tempfile::tempdir().unwrap();
-    let link = repository.path().join(link);
+    let link = repository.path().join(".svn/entries");
     fs::create_dir_all(link.parent().unwrap()).unwrap();
-    std::os::unix::fs::symlink(outside.path().join(target), link).unwrap();
+    std::os::unix::fs::symlink(outside.path().join("entries"), link).unwrap();
     let site = editable_site(repository.path());
     let mut processes = MockProcesses::new();
     expect_process(
@@ -227,5 +225,23 @@ fn unescapes_subversion_info() {
     assert_eq!(
         freeze(&site, &processes),
         "-e svn+https://example.com/a&b<c>d\"e'f&lt;g@#egg=demo\n"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn skips_subversion_below_a_linked_working_copy() {
+    let repository = tempfile::tempdir().unwrap();
+    let project = repository.path().join("project");
+    fs::create_dir_all(project.join(".svn")).unwrap();
+    std::os::unix::fs::symlink("missing", repository.path().join(".svn")).unwrap();
+    let site = editable_site(&project);
+
+    assert_eq!(
+        freeze(&site, &MockProcesses::new()),
+        format!(
+            "# Editable svn install with no remote (demo==1)\n-e {}/\n",
+            project.display()
+        )
     );
 }

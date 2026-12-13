@@ -270,30 +270,6 @@ fn reports_unreadable_git_files(#[case] content: &str, #[case] expected: &str) {
     assert!(freeze(&site, &MockProcesses::new()).starts_with(expected));
 }
 
-#[cfg(unix)]
-#[test]
-fn skips_linked_git_markers_whether_or_not_their_target_exists() {
-    let repository = tempfile::tempdir().unwrap();
-    let outside = tempfile::tempdir().unwrap();
-    std::os::unix::fs::symlink(
-        outside.path().join("missing"),
-        repository.path().join(".git"),
-    )
-    .unwrap();
-    let site = editable_site(repository.path());
-    let expected = format!(
-        "# Editable install with no version control (demo==1)\n-e {}/\n",
-        repository.path().display()
-    );
-    let missing = freeze(&site, &MockProcesses::new());
-    fs::create_dir(outside.path().join("missing")).unwrap();
-
-    assert_eq!(
-        (missing, freeze(&site, &MockProcesses::new())),
-        (expected.clone(), expected)
-    );
-}
-
 #[test]
 fn reports_checkouts_without_config() {
     let repository = tempfile::tempdir().unwrap();
