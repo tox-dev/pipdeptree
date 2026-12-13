@@ -1198,3 +1198,18 @@ fn visible_names(output: &_pipdeptree::Execution) -> Vec<String> {
         })
         .collect()
 }
+
+#[cfg(unix)]
+#[test]
+fn keeps_the_site_boundary_when_metadata_links_to_the_site() {
+    let root = tempfile::tempdir().unwrap();
+    let site = root.path().join("site");
+    fs::create_dir(&site).unwrap();
+    fs::write(site.join("METADATA"), "Name: demo\nVersion: 1\n").unwrap();
+    fs::write(site.join("RECORD"), "demo.py,,\n../notes,,\n").unwrap();
+    fs::write(site.join("demo.py"), "data").unwrap();
+    fs::write(root.path().join("notes"), "notes").unwrap();
+    std::os::unix::fs::symlink(".", site.join("demo-1.dist-info")).unwrap();
+
+    assert_eq!(size_raw(&site), json!(4));
+}

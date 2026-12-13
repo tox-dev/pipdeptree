@@ -975,8 +975,8 @@ following symbolic links, inside the installation prefix that holds the site dir
 ``RECORD`` that is not a regular file or is larger than 16 MiB counts as zero.
 
 Console scripts under ``bin`` or ``Scripts`` and data files under ``share`` therefore count, while absolute paths and
-links that leave the prefix add nothing. A dist-info directory linked in from elsewhere, as in a Nix profile, also
-counts files under the prefix of its real location.
+links that leave the prefix add nothing. A Nix profile can link to a dist-info directory with the same name in
+another installation. Its files also count unless its prefix is an ancestor of the scanned installation.
 
 Unique dependencies are transitive: if removing a package would orphan a dependency, and that orphaned dependency
 would in turn orphan its own dependencies, the renderer counts all of them. Rich output marks unique dependencies

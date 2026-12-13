@@ -331,20 +331,23 @@ impl Package {
         // RECORD rows come from whoever built the distribution, so a row counts only when it
         // resolves to a regular file inside the installation. pip records console scripts and data
         // files relative to the site directory (`../../../bin/demo`), so the boundary is the prefix
-        // that holds the site directory. A dist-info linked in from elsewhere (Nix profiles,
-        // symlink farms) keeps its files under the prefix of its real location.
-        let prefixes = [
-            site.canonicalize().ok(),
-            metadata_dir
-                .canonicalize()
-                .ok()
-                .and_then(|directory| directory.parent().map(Path::to_path_buf)),
-        ]
-        .into_iter()
-        .flatten()
-        .map(|site| Self::installation_prefix(&site).to_path_buf())
-        .collect::<Vec<_>>();
-        let inside = |path: &Path| prefixes.iter().any(|prefix| path.starts_with(prefix));
+        // that holds the site directory. A Nix profile can link to the same dist-info in a
+        // separate installation, but a link must never widen the prefix to an ancestor.
+        let location = site.canonicalize().ok();
+        let prefix = location.as_deref().map(Self::installation_prefix);
+        let linked = metadata_dir.canonicalize().ok();
+        let linked_prefix = linked
+            .as_deref()
+            .filter(|directory| directory.file_name() == metadata_dir.file_name())
+            .and_then(Path::parent)
+            .map(Self::installation_prefix)
+            .filter(|linked| prefix.is_some_and(|prefix| !prefix.starts_with(linked)));
+        let inside = |path: &Path| {
+            prefix
+                .into_iter()
+                .chain(linked_prefix)
+                .any(|root| path.starts_with(root))
+        };
         // A distribution has far fewer directories than files: resolve each directory once and
         // resolve a file on its own only when it is a link.
         let mut directories = HashMap::<PathBuf, Option<PathBuf>>::new();
