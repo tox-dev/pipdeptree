@@ -437,13 +437,23 @@ def test_cli_lock(
     assert (entry_point(["from-lock", str(lock)]), "locked==1" in capsys.readouterr().out) == (0, True)
 
 
-def test_cli_index_empty_project(
+def test_cli_index_uses_checked_project(
     entry_point: Callable[[Sequence[str] | None], int | None],
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     project: Final[Path] = tmp_path / "pyproject.toml"
     project.write_text('[project]\nname = "empty"\nversion = "1"\ndependencies = []\n')
+    read = nab_model.read_pyproject_config
+
+    def replace_project(
+        path: Path, *, discover_workspace: bool, project_document: dict[str, dict[str, str | list[str]]] | None = None
+    ) -> nab_model.NabProjectConfig:
+        path.write_text("[invalid", encoding="utf-8")
+        return read(path, discover_workspace=discover_workspace, project_document=project_document)
+
+    monkeypatch.setattr(nab_model, "read_pyproject_config", replace_project)
 
     code: Final[int | None] = entry_point(["from-index", "--pyproject", str(project), "--json"])
     out, err = capsys.readouterr()

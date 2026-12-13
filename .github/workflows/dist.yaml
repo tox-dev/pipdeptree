@@ -165,6 +165,21 @@ jobs:
         env:
           CONSTRAINTS_PATH: ${{ steps.constraints.outputs.path }}
         run: cp "$CONSTRAINTS_PATH" .release-build-constraints.txt
+      - name: ⚙️ Apply active Nab cutoff exceptions to wheel tests
+        shell: bash
+        run: |
+          uv run --no-project --python 3.15 python - <<'EOF_PY' > .release-uv.toml
+          import tomllib
+          from datetime import UTC, datetime, timedelta
+          from pathlib import Path
+
+          nab = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["tool"]["nab"]
+          cutoff = datetime.now(UTC) - timedelta(days=7)
+          print("[exclude-newer-package]")
+          for name, package in nab.get("packages", {}).items():
+              if (until := package.get("uploaded-prior-to")) and until > cutoff:
+                  print(f'"{name}" = "{until.isoformat()}"')
+          EOF_PY
       - name: 🏗️ Build wheels
         uses: pypa/cibuildwheel@v4.3.5
         env:
@@ -187,6 +202,7 @@ jobs:
           # One target directory across the four builds leaves the dependency graph compiled after the first;
           # arm64 macOS starts at 11.0, so only the x86_64 wheels can reach back to 10.15
           CIBW_ENVIRONMENT_MACOS: PIPDEPTREE_VERSION=${{ steps.version.outputs.value }} PIPDEPTREE_ABI3=${{ (matrix.build == 'gil' || matrix.build == 'every') && '1' || '0' }} UV_EXCLUDE_NEWER="1 week" MACOSX_DEPLOYMENT_TARGET=${{ matrix.platform.arch == 'arm64' && '11.0' || '10.15' }} CARGO_TARGET_DIR=$HOME/cargo-target
+          CIBW_TEST_ENVIRONMENT: UV_CONFIG_FILE=.release-uv.toml
           CIBW_TEST_COMMAND: pipdeptree --version
         with:
           output-dir: dist

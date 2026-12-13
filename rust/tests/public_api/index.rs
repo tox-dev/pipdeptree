@@ -932,6 +932,22 @@ fn accepts_egg_fragment_vcs_requirements() {
     );
 }
 
+#[test]
+fn names_the_malformed_project() {
+    let directory = tempdir().unwrap();
+    let project = directory.path().join("pyproject.toml");
+    fs::write(&project, "[invalid").unwrap();
+
+    let output = execute(&["from-index", "--pyproject", project.to_str().unwrap()]);
+
+    assert_eq!(output.code, 1);
+    assert!(
+        output
+            .stderr
+            .contains(&format!("{} is not valid TOML: ", project.display()))
+    );
+}
+
 #[rstest]
 #[case::own(
     "[[tool.nab.indexes]]\nname = \"own\"\nurl = \"https://own.example/simple\"\n",

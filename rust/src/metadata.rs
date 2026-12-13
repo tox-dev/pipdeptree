@@ -709,12 +709,6 @@ pub fn read_input(path: &Path) -> io::Result<String> {
     read_limited(open_input(path)?)
 }
 
-pub fn check_input(path: &Path) -> io::Result<()> {
-    let mut reader = open_input(path)?;
-    io::copy(&mut reader, &mut io::sink())?;
-    check_limit(&reader)
-}
-
 fn open_input(path: &Path) -> io::Result<io::Take<fs::File>> {
     let size = regular_size(&fs::metadata(path)?)?;
     let mut options = fs::File::options();
@@ -745,18 +739,13 @@ fn read_bounded(path: &Path) -> io::Result<String> {
 fn read_limited(mut reader: io::Take<fs::File>) -> io::Result<String> {
     let mut content = String::new();
     io::Read::read_to_string(&mut reader, &mut content)?;
-    check_limit(&reader)?;
-    Ok(content)
-}
-
-fn check_limit(reader: &io::Take<fs::File>) -> io::Result<()> {
     if reader.limit() == 0 {
         return Err(io::Error::new(
             io::ErrorKind::FileTooLarge,
             "file too large",
         ));
     }
-    Ok(())
+    Ok(content)
 }
 
 // Older PKG-INFO files fold the whole description into a header.

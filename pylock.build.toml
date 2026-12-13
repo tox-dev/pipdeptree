@@ -605,7 +605,6 @@ command-line = [
     "pypy",
     "--output",
     "pylock.build.toml",
-    "--upgrade",
 ]
 input-path = "pyproject.toml"
 mode = "universal"
@@ -626,6 +625,6 @@ cli-project-overrides = [
 
 [tool.nab.validation]
 version = 1
-all-inputs-sha256 = "2505b9bce43778596f2f5a30bf78250eb2dd9a3f7ebc12d0b43fe7b42d728ccd"
-selection-inputs-sha256 = "7ef112566fce3689f95293e4cbea6d3af01b5f3ae01bc57f4ac6fa99c264f2b9"
+all-inputs-sha256 = "46c92bc19db14bf146fd9ac386ce39266cf6f104b37d5a9794cd147c72db5264"
+selection-inputs-sha256 = "1937e6230b2a450cab4f268fd4afcffea8746ab1f294b2d797b8050b870e497e"
 contents-sha256 = "99c14b49203df7c228c58c0259ddba3d88114eacb720aa91343b729e580fb3f9"
