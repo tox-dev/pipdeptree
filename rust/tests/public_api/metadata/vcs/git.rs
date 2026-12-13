@@ -481,6 +481,38 @@ fn normalizes_git_remotes(#[case] source: GitRemote, #[case] expected: &str, #[c
 }
 
 #[cfg(unix)]
+#[rstest]
+#[case::checkout("", true)]
+#[case::subproject("project", false)]
+fn keeps_the_recorded_path_for_relative_remotes(#[case] target: &str, #[case] pinned: bool) {
+    let repository = tempfile::tempdir().unwrap();
+    let project = repository.path().join(target);
+    fs::create_dir_all(&project).unwrap();
+    let parent = tempfile::tempdir().unwrap();
+    let link = parent.path().join("checkout");
+    std::os::unix::fs::symlink(project, &link).unwrap();
+    git_checkout(repository.path(), COMMIT);
+    let site = editable_site(&link);
+    let mut processes = MockProcesses::new();
+    expect_git_remotes(
+        &mut processes,
+        repository.path(),
+        Ok(process_output("remote.origin.url upstream")),
+    );
+
+    let frozen = freeze(&site, &processes);
+    let expected = if pinned {
+        format!(
+            "-e git+file://{}/upstream@{COMMIT}#egg=demo",
+            link.display()
+        )
+    } else {
+        format!("-e {}/", link.display())
+    };
+    assert_eq!(frozen.lines().last(), Some(expected.as_str()));
+}
+
+#[cfg(unix)]
 #[test]
 fn keeps_git_remote_links_unresolved() {
     let repository = tempfile::tempdir().unwrap();
