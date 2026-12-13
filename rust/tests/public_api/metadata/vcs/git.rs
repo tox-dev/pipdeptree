@@ -4,7 +4,9 @@ use std::path::Path;
 use _pipdeptree::{ProcessError, ProcessOutput};
 use rstest::rstest;
 
-use super::super::super::common::{MockProcesses, PackageSite, process_output};
+use super::super::super::common::{
+    MockProcesses, PackageSite, execute_with_runner, process_output, stdout, with_python,
+};
 use super::{COMMIT, editable_site, expect_git_remotes, freeze, git_checkout, write_editable};
 
 #[rstest]
@@ -478,6 +480,44 @@ fn normalizes_git_remotes(#[case] source: GitRemote, #[case] expected: &str, #[c
         (frozen.starts_with("-e "), frozen.contains(expected)),
         (valid, true)
     );
+}
+
+#[cfg(unix)]
+#[rstest]
+#[case::relative(false)]
+#[case::absolute(true)]
+fn freezes_legacy_git_remotes_without_expanding_relative_links(#[case] absolute: bool) {
+    let repository = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+    let root = repository.path();
+    git_checkout(root, COMMIT);
+    fs::create_dir(root.join("demo-1.egg-info")).unwrap();
+    fs::write(
+        root.join("demo-1.egg-info/PKG-INFO"),
+        "Name: demo\nVersion: 1\n",
+    )
+    .unwrap();
+    let location = if absolute {
+        root.to_str().unwrap()
+    } else {
+        root.file_name().unwrap().to_str().unwrap()
+    };
+    fs::write(root.join("demo.egg-link"), location).unwrap();
+    let mut processes = MockProcesses::new();
+    expect_git_remotes(
+        &mut processes,
+        root,
+        Ok(process_output("remote.origin.url upstream")),
+    );
+
+    let output = with_python(|python| {
+        execute_with_runner(&processes, python, &["--path", location, "--freeze"], false)
+    });
+    let expected = if absolute {
+        format!("-e git+file://{location}/upstream@{COMMIT}#egg=demo")
+    } else {
+        format!("-e {location}")
+    };
+    assert_eq!(stdout(&output).lines().last(), Some(expected.as_str()));
 }
 
 #[cfg(unix)]
