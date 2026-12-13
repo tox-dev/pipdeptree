@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::str::FromStr;
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, OnceLock};
 
 use rayon::prelude::*;
 // FxHash has no seed, so these aliases are for tables whose keys package metadata cannot choose,
@@ -40,7 +40,6 @@ pub struct Dependency {
     pub activated_by: Option<String>,
     pub declaration: Option<ResolvedDeclaration>,
     version_spec: OnceLock<Option<String>>,
-    children: OnceLock<Arc<[usize]>>,
     conflicting: OnceLock<bool>,
 }
 
@@ -53,7 +52,6 @@ impl Clone for Dependency {
             activated_by: self.activated_by.clone(),
             declaration: self.declaration.clone(),
             version_spec: OnceLock::new(),
-            children: OnceLock::new(),
             conflicting: OnceLock::new(),
         }
     }
@@ -75,7 +73,7 @@ pub struct Graph {
     pub global_extras: HashMap<usize, BTreeSet<String>>,
     requested_extras: HashMap<usize, BTreeSet<String>>,
     expanded: OnceLock<Vec<Vec<usize>>>,
-    selected: Mutex<SelectedChildren>,
+    tree_groups: OnceLock<Vec<TreeGroups>>,
     reverse_edges: OnceLock<Vec<Vec<(usize, usize)>>>,
     cycles: OnceLock<Vec<Vec<usize>>>,
     unique_dependencies: OnceLock<UniqueDependencyCache>,
@@ -98,7 +96,11 @@ pub enum ReverseRoot<'a> {
     },
 }
 
-type SelectedChildren = std::collections::HashMap<(usize, BTreeSet<String>), Arc<[usize]>>;
+#[derive(Debug, Default)]
+struct TreeGroups {
+    base: Vec<usize>,
+    optional: BTreeMap<String, Vec<usize>>,
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum FilterError {
@@ -205,7 +207,7 @@ impl Graph {
             global_extras: HashMap::default(),
             requested_extras: HashMap::default(),
             expanded: OnceLock::new(),
-            selected: Mutex::default(),
+            tree_groups: OnceLock::new(),
             reverse_edges: OnceLock::new(),
             cycles: OnceLock::new(),
             unique_dependencies: OnceLock::new(),
@@ -243,7 +245,6 @@ impl Graph {
                     activated_by: None,
                     declaration: edge.declaration,
                     version_spec: OnceLock::new(),
-                    children: OnceLock::new(),
                     conflicting: OnceLock::new(),
                 }
             }));
@@ -280,7 +281,6 @@ impl Graph {
                 activated_by: None,
                 declaration: None,
                 version_spec: OnceLock::new(),
-                children: OnceLock::new(),
                 conflicting: OnceLock::new(),
             };
             if outcome.applies {
@@ -327,41 +327,71 @@ impl Graph {
         self.collect_validation_warnings();
     }
 
-    // The tree walks ask for an edge's children on every line that prints the edge, so each edge
-    // selects the target's requirements for the extras it requests once, and edges that request
-    // the same extras share that list.
-    pub(super) fn children<'a>(&'a self, incoming: &'a Dependency) -> Children<'a> {
-        let node = incoming
-            .target
-            .expect("tree walks only descend into installed packages");
-        let indices = incoming
-            .children
-            .get_or_init(|| self.selection(node, incoming.requested_extras()));
-        Children {
-            graph: self,
-            node,
-            indices,
-            position: 0,
+    // Each incoming requirement can request a different subset of extras. Caching a full list
+    // per subset would copy the mandatory requirements and any shared extras into every list.
+    pub(super) fn tree_children(
+        &self,
+        index: usize,
+        incoming: Option<&Dependency>,
+        mut include: impl FnMut(usize) -> bool,
+    ) -> Vec<&Dependency> {
+        let groups = &self.tree_groups.get_or_init(|| {
+            self.nodes
+                .iter()
+                .enumerate()
+                .map(|(node, package)| self.group_children(node, package))
+                .collect()
+        })[index];
+        let mut children = Vec::new();
+        let mut add = |slots: &[usize]| {
+            // Nonempty groups have disjoint slots, so the first identifies the whole group.
+            if let Some(&first) = slots.first()
+                && include(first)
+            {
+                children.extend(
+                    slots
+                        .iter()
+                        .map(|&slot| &self.nodes[index].dependencies[slot]),
+                );
+            }
+        };
+        add(&groups.base);
+        let requested = incoming.map(Dependency::requested_extras);
+        if let Some(extras) = requested
+            .as_ref()
+            .or_else(|| self.requested_extras.get(&index))
+        {
+            for extra in extras {
+                if let Some(slots) = groups.optional.get(extra) {
+                    add(slots);
+                }
+            }
         }
+        children.sort_by_key(|dependency| (dependency.key(), &dependency.activated_by));
+        children
     }
 
-    fn selection(&self, node: usize, extras: BTreeSet<String>) -> Arc<[usize]> {
-        Arc::clone(
-            self.selected
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .entry((node, extras))
-                .or_insert_with_key(|(_, extras)| self.selected_children(node, extras).into()),
-        )
-    }
-
-    // Every edge into a package selects what an edge without extras selects, so comparing the
-    // counts tells whether the extras `incoming` requests add requirements.
-    pub(super) fn extras_add_children(&self, incoming: &Dependency) -> bool {
-        let node = incoming
-            .target
-            .expect("tree walks only descend into installed packages");
-        self.children(incoming).indices.len() != self.selection(node, BTreeSet::new()).len()
+    fn group_children(&self, node: usize, package: &Node) -> TreeGroups {
+        let mut groups = TreeGroups::default();
+        for (slot, dependency) in package.dependencies.iter().enumerate() {
+            if dependency
+                .target
+                .is_some_and(|target| !self.visible[target])
+            {
+                continue;
+            }
+            if let Some(extra) = &dependency.activated_by {
+                if dependency.target.is_none() {
+                    continue;
+                }
+                if !self.extra_is_global(node, extra) {
+                    groups.optional.entry(extra.clone()).or_default().push(slot);
+                    continue;
+                }
+            }
+            groups.base.push(slot);
+        }
+        groups
     }
 
     pub(super) fn expanded_children(&self, index: usize) -> Children<'_> {
