@@ -573,8 +573,8 @@ subcommand omits them:
 The same holds for ``--computed`` (``-c``) and the environment-inspection options (``--python``, ``--path``,
 ``-l``/``-u``): a lock has no ``METADATA`` file, no on-disk sizes and no environment to point at.
 
-Pass a regular file. ``from-lock`` rejects a symbolic link without reading its target, so a checkout cannot redirect the
-command to a different file. A symbolic link or a missing lock file stops the command with exit code 1:
+Pass a regular file. ``from-lock`` rejects a symbolic link at the final path component without reading its target.
+A symbolic link there or a missing lock file stops the command with exit code 1:
 
 .. code-block:: console
 
