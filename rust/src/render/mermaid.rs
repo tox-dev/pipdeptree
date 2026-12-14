@@ -155,7 +155,11 @@ fn node_text(value: &str) -> String {
 fn entity_escape(value: &str, special: impl Fn(char) -> bool) -> String {
     let mut escaped = String::with_capacity(value.len());
     for character in value.chars() {
-        if special(character) || character.is_control() {
+        // Mermaid processes %% comments and directives before it reads quoted labels.
+        if special(character)
+            || character.is_control()
+            || matches!(character, '%' | '\u{2028}' | '\u{2029}')
+        {
             let _ = write!(escaped, "#{};", u32::from(character));
         } else {
             escaped.push(character);
