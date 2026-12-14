@@ -21,6 +21,16 @@ impl super::Vcs for Bzr {
         package: &str,
         root: &Path,
     ) -> VcsResult {
+        // Even bzr info contacts the branch named by a lightweight checkout.
+        let branch = root.join(".bzr/branch");
+        let location_file = branch.join("location");
+        if branch.is_symlink()
+            || !location_file
+                .symlink_metadata()
+                .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+        {
+            return VcsResult::error("bzr", VcsError::NoRemote);
+        }
         let remote = match command(
             processes,
             "bzr",
