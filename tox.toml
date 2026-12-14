@@ -128,6 +128,7 @@ commands = [
 [env.type]
 description = "run type check on code base"
 deps = [ "ty>=0.0.84" ]
+dependency_groups = [ "docs", "test" ]
 commands = [ [ "ty", "check", "--python-platform", "all", "--output-format", "concise", "--error-on-warning", "." ] ]
 
 [env.dev]
