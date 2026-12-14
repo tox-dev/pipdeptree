@@ -44,7 +44,8 @@ works for each command. *default* needs an installed environment; text reports `
       - ``breakdown`` per license string, count of ``unknown`` licenses, and a ``copyleft`` flag.
       - default
     * - ``min_requires_python``
-      - Highest ``Requires-Python`` lower bound across packages (the effective floor).
+      - Highest ``Requires-Python`` lower bound across packages (the effective floor). For example,
+        ``==3.13.*`` contributes ``3.13``, and ``!=3.13.*`` sets no lower bound.
       - default
     * - ``total_size`` / ``total_size_raw``
       - On-disk size of all packages, human-readable and in bytes.

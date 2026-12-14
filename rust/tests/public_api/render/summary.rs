@@ -415,6 +415,8 @@ fn renders_empty_summary() {
 #[rstest]
 #[case::compatible_release("~=3.13")]
 #[case::wildcard("==3.13.*")]
+#[case::exact("==3.13")]
+#[case::excluded(">=3.13,!=3.14.*,<3.16")]
 fn includes_requires_python_floors(#[case] requires_python: &str) {
     let site = PackageSite::new();
     site.write(
