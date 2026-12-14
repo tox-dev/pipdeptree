@@ -107,6 +107,8 @@ def main() -> None:
             str(build_environment),
             "--require-hashes",
             "pylock.build.toml",
+            "--group",
+            "build",
             cwd=source,
         )
         epoch: Final[str] = _run("git", "log", "-1", "--format=%ct", cwd=source, capture_output=True).stdout.strip()

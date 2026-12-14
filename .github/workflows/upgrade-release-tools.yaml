@@ -17,7 +17,7 @@ jobs:
       RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
     with:
       additional-lock: pylock.build.toml
-      additional-lock-groups: ""
+      additional-lock-groups: build
       additional-matrix-python: ">=3.14,<3.16"
       additional-matrix-platforms: >-
         linux_x86_64 linux_aarch64 macos_x86_64 macos_arm64 windows_amd64 windows_arm64

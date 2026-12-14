@@ -1,12 +1,12 @@
 [build-system]
-build-backend = "python_sbom.backend"
+build-backend = "python_sbom_backend:meson"
 requires = [
   "hatch-fancy-pypi-readme>=23.2",
   "meson>=1.12.1",
   "meson-python>=0.22.1",
   "ninja>=1.13.2",
   "patchelf>=0.11; sys_platform=='linux'",
-  "python-sbom>=0.2",
+  "python-sbom-backend>=0.1",
   "scikit-build-core>=0.10",
   "setuptools-scm",
 ]
@@ -84,7 +84,8 @@ build = [
   "meson-python>=0.22.1",
   "ninja>=1.13.2",
   "patchelf>=0.11; sys_platform=='linux'",
-  "python-sbom>=0.2",
+  "python-sbom>=0.6",
+  "python-sbom-backend>=0.1",
   "scikit-build-core>=0.10",
   "setuptools>=80",
   "setuptools-scm",
@@ -213,7 +214,6 @@ type = [
 ]
 
 [tool.python-sbom]
-build-backend = "mesonpy"
 supplier = { name = "tox-dev", url = [ "https://github.com/tox-dev" ] }
 
 [tool.nab]
@@ -223,6 +223,10 @@ default-groups = []
 uploaded-prior-to = "P7D"
 # expires 2026-12-29
 packages.release-creator.uploaded-prior-to = 2026-12-14T03:33:00Z
+# expires 2026-12-29
+packages.python-sbom.uploaded-prior-to = 2026-12-14T23:04:06Z
+# expires 2026-12-29
+packages.python-sbom-backend.uploaded-prior-to = 2026-12-14T23:46:04Z
 decision-order = "stable"
 # expires 2026-12-29
 packages.nab.uploaded-prior-to = 2026-12-13T01:29:16Z

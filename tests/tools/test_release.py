@@ -106,8 +106,8 @@ def test_release_preview_checks_notes_and_packages(
         *previous_args,
     )
     assert commands[10 + retries][:3] == ("uv", "venv", "--python")
-    assert commands[11 + retries][:3] == ("uv", "pip", "sync")
-    assert "pylock.build.toml" in commands[11 + retries]
+    sync = commands[11 + retries]
+    assert (sync[:3], sync[-3:]) == (("uv", "pip", "sync"), ("pylock.build.toml", "--group", "build"))
     assert commands[12 + retries] == ("git", "log", "-1", "--format=%ct")
     assert commands[13 + retries][:3] == ("uv", "build", "--sdist")
     assert "--no-build-isolation" in commands[13 + retries]
