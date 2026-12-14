@@ -69,4 +69,5 @@ extlinks: Final[dict[str, tuple[str, str]]] = {
     "pypi": ("https://pypi.org/project/%s", "%s"),
 }
 
+llms_txt_suppress_unknown_node_warnings: Final[list[str]] = ["caption", "label", "mermaid"]
 markdown_http_base: Final[str] = os.environ.get("READTHEDOCS_CANONICAL_URL", "")
