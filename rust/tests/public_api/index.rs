@@ -190,6 +190,31 @@ fn preserves_active_declarations_in_json() {
     );
 }
 
+#[rstest]
+#[case::flat("json")]
+#[case::tree("json-tree")]
+fn replaces_controls_in_index_declarations(#[case] format: &str) {
+    let output = resolved_output(&["-p", "parent", "-o", format, "from-index", "controls"]);
+    let entries: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let declaration = entries
+        .as_array()
+        .unwrap()
+        .iter()
+        .find_map(|entry| entry["dependencies"][0].get("declaration"))
+        .unwrap();
+
+    assert_eq!(
+        (
+            &declaration["requirement_text"],
+            &declaration["requirement_condition"]
+        ),
+        (
+            &json!("child; sys_platform != \"other\u{fffd}\u{fffd}os\""),
+            &json!("sys_platform != \"other\u{fffd}\u{fffd}os\""),
+        )
+    );
+}
+
 #[test]
 fn leaves_unrecorded_edges_without_a_required_version() {
     let output = resolved_output(&["--warn", "silence", "--json", "from-index", "parent[empty]"]);
