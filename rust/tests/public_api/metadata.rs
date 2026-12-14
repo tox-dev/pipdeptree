@@ -1207,3 +1207,22 @@ fn visible_names(output: &_pipdeptree::Execution) -> Vec<String> {
         })
         .collect()
 }
+
+#[cfg(unix)]
+#[rstest]
+#[case::site(".")]
+#[case::same_name_in_parent("../demo-1.dist-info")]
+fn ignores_parent_files_when_metadata_is_linked(#[case] target: &str) {
+    let root = tempfile::tempdir().unwrap();
+    let site = root.path().join("site");
+    fs::create_dir(&site).unwrap();
+    let metadata = site.join(target);
+    fs::create_dir_all(&metadata).unwrap();
+    fs::write(metadata.join("METADATA"), "Name: demo\nVersion: 1\n").unwrap();
+    fs::write(metadata.join("RECORD"), "demo.py,,\n../notes,,\n").unwrap();
+    fs::write(site.join("demo.py"), "data").unwrap();
+    fs::write(root.path().join("notes"), "notes").unwrap();
+    std::os::unix::fs::symlink(target, site.join("demo-1.dist-info")).unwrap();
+
+    assert_eq!(size_raw(&site), json!(4));
+}
