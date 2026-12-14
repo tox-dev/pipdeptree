@@ -72,7 +72,13 @@ fn default_path(root: &Path) -> Option<String> {
             remote = Some(path.trim().to_string());
         }
     }
-    remote.filter(|remote| !remote.is_empty())
+    // A list can begin with a local path and put credentials in a later URL.
+    remote.filter(|remote| {
+        !remote.is_empty()
+            && !remote
+                .split_once(',')
+                .is_some_and(|(_, tail)| tail.contains("://"))
+    })
 }
 
 fn required_command(

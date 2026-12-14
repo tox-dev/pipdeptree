@@ -35,6 +35,22 @@ fn freezes_hg_repositories(#[case] hgrc: &str) {
     );
 }
 
+#[rstest]
+#[case::remote("https://one/repo")]
+#[case::local("/repo")]
+fn omits_hg_remote_lists(#[case] first: &str) {
+    let repository = tempfile::tempdir().unwrap();
+    write_hgrc(
+        repository.path(),
+        &format!("[paths]\ndefault = {first}, https://ci:token@two/repo\ndefault:multi-urls = yes"),
+    );
+
+    let frozen = freeze_hg(repository.path(), Ok(process_output("abc")));
+
+    assert!(frozen.starts_with("# Editable hg install"));
+    assert!(!frozen.contains("token"));
+}
+
 #[test]
 fn freezes_hg_local_branch_selectors() {
     let repository = tempfile::tempdir().unwrap();

@@ -118,6 +118,14 @@ pub(super) fn command(
 }
 
 pub(super) fn build_requirement(input: VcsRequirement<'_>) -> VcsResult {
+    // A helper prefix or extra slash can put credentials outside the URL authority.
+    if input.remote.contains('@')
+        && let Some((scheme, rest)) = input.remote.split_once("://")
+        && (scheme.contains("::")
+            || (rest.starts_with('/') && !scheme.eq_ignore_ascii_case("file")))
+    {
+        return VcsResult::error(input.vcs, VcsError::InvalidRemote);
+    }
     let remote = redact_url(input.remote, input.vcs == "git");
     let remote = if input.always_prefix
         || !remote
