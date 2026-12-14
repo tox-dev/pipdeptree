@@ -59,15 +59,27 @@ B requires ``foo<2.0``, pipdeptree flags this as a conflict.
         foo -. "CONFLICT: 1.5 does not satisfy >=2.0" .-> A
         style foo fill:#e74c3c,color:#fff
 
-pipdeptree finds circular dependencies with cycle detection on the directed graph.
+Why an upgrade can reveal installed packages
+--------------------------------------------
+
+Poetry 1.8.5 requires its export plugin, and the plugin requires Poetry. The two packages form a dependency cycle.
 
 .. mermaid::
 
     flowchart LR
-        X["package-a"] --> Y["package-b"]
+        X["poetry 1.8.5"] --> Y["poetry-plugin-export 1.8.0"]
         Y --> X
         style X fill:#e67e22,color:#fff
         style Y fill:#e67e22,color:#fff
+
+In an environment with just pip, Poetry and their dependencies, pipdeptree 4.2.15 started the tree at pip, the only
+package that nothing else required. Neither Poetry nor the plugin qualified, and following pip's dependencies never
+reached them.
+
+Since :ref:`pipdeptree 4.2.16 <release-4-2-16-fixed>`, each member of a cycle appears at the top level if no package
+outside the cycle requires any of its members. Run ``pipdeptree --depth 0`` in the same environment and you'll see
+all three packages. The full tree, ``-o freeze`` and ``-o json-tree`` also show their dependencies. Those packages
+were already installed before the upgrade.
 
 from-index: resolving from an index instead of inspecting
 ---------------------------------------------------------

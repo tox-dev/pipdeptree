@@ -5,9 +5,15 @@ from __future__ import annotations
 import os
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING, Final
+
+from docutils import nodes
+from sphinxcontrib.mermaid import mermaid
 
 from pipdeptree.version import __version__
+
+if TYPE_CHECKING:
+    from sphinx.application import Sphinx
 
 company: Final[str] = "tox-dev"
 name: Final[str] = "pipdeptree"
@@ -70,3 +76,19 @@ extlinks: Final[dict[str, tuple[str, str]]] = {
 }
 
 markdown_http_base: Final[str] = os.environ.get("READTHEDOCS_CANONICAL_URL", "")
+
+
+def setup(app: Sphinx) -> None:
+    app.connect("doctree-resolved", _render_markdown_nodes)
+
+
+def _render_markdown_nodes(app: Sphinx, tree: nodes.document, _docname: str) -> None:
+    if app.builder.format != "markdown":
+        return
+    for diagram in tree.findall(mermaid):
+        diagram.replace_self(nodes.literal_block("", diagram["code"], language="mermaid"))
+    for caption in tree.findall(nodes.caption):
+        caption.replace_self(nodes.paragraph("", "", nodes.literal("", caption.astext())))
+    for label in tree.findall(nodes.label):
+        if label.parent.get("type") == "tab":
+            label.replace_self(nodes.paragraph("", "", nodes.strong("", "", *label.children)))
