@@ -62,7 +62,7 @@ impl super::Vcs for Git {
             Err(error) => return VcsResult::error("git", error),
         };
         // A relative remote uses the worktree root even when its config is shared.
-        let Some(remote) = normalize_remote(&remote, root) else {
+        let Some(remote) = normalize_remote(&remote, root, location) else {
             return VcsResult::error("git", VcsError::InvalidRemote);
         };
         // pip decodes file URLs once before splitting the revision, then Git decodes the path.
@@ -276,7 +276,11 @@ fn data_file(directory: &Path, name: &str) -> Option<String> {
 
 // The inspected repository's config chooses the remote, so classify it by syntax alone: probing the
 // path would let the output reveal which files exist outside the repository and where links lead.
-fn normalize_remote<'value>(value: &'value str, root: &Path) -> Option<Cow<'value, str>> {
+fn normalize_remote<'value>(
+    value: &'value str,
+    root: &Path,
+    location: &Path,
+) -> Option<Cow<'value, str>> {
     if let Some((scheme, _)) = value.split_once("://") {
         // Git passes the decoded path to the remote command for these transports.
         if ["ssh", "git", "file", "git+ssh", "ssh+git"]
@@ -295,7 +299,14 @@ fn normalize_remote<'value>(value: &'value str, root: &Path) -> Option<Cow<'valu
     // Like git, read a colon ahead of the first slash as host:path rather than a relative path.
     match value.split_once(':') {
         Some((host, _)) if !host.contains('/') => scp_remote(value),
-        _ => path_url(&root.join(value)),
+        _ => {
+            // The canonical root can disclose where a link in the recorded path points.
+            let project = dunce::canonicalize(location).ok()?;
+            let depth = project.strip_prefix(root).ok()?.components().count();
+            let recorded = location.ancestors().nth(depth)?;
+            (dunce::canonicalize(recorded).ok()? == root)
+                .then(|| path_url(&recorded.join(value)))?
+        }
     }
     .map(Cow::Owned)
 }

@@ -114,6 +114,10 @@ which paths they name, and the repository root is always the directory that hold
 ref outside ``refs/``, a ref that leads out of the git directory, or a linked worktree of a reftable repository leaves
 the install without a commit.
 
+Freeze expands a relative Git remote from the checkout path recorded by the installer. It keeps symbolic links in
+that path. If a link skips the checkout root or a legacy ``.egg-link`` gives only a relative path, freeze writes the
+editable path without a commit. Expanding either path would reveal the link target or the working directory.
+
 json
 ----
 
