@@ -238,7 +238,8 @@ fn replaces_nul_in_graphviz_labels() {
 #[rstest]
 #[case::quote_after_backslash("1\\\" color=red] //", "1\\\\\\\" color=red] //")]
 #[case::trailing_backslash("1\\", "1\\\\")]
-fn escapes_backslashes_in_graphviz_labels(#[case] version: &str, #[case] escaped: &str) {
+#[case::character_reference("1&#65; &amp;", "1&amp;#65; &amp;amp;")]
+fn escapes_graphviz_labels(#[case] version: &str, #[case] escaped: &str) {
     let site = super::PackageSite::new();
     site.write(
         "demo-1.dist-info",

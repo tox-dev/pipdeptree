@@ -311,8 +311,8 @@ This renders as:
 graphviz
 --------
 
-The Graphviz renderer supports DOT source and rendered formats such as PDF, PNG and SVG. DOT source needs no external
-program:
+The Graphviz renderer supports DOT source and rendered formats such as PDF, PNG and SVG. In labels, pipdeptree writes
+``&`` as ``&amp;`` so ``dot`` displays character references as written. DOT source needs no external program:
 
 .. code-block:: console
 

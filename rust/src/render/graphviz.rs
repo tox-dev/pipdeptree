@@ -123,7 +123,11 @@ pub(super) fn dot_id(value: &str) -> String {
 }
 
 fn dot_label_component(value: &str) -> String {
-    value.replace('\\', "\\\\").replace('"', "\\\"")
+    // dot decodes character references in labels, even inside double quotes.
+    value
+        .replace('&', "&amp;")
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
 }
 
 pub(super) fn pipe(
