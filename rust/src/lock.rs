@@ -35,6 +35,12 @@ struct LockDependency {
 }
 
 pub fn load(path: &Path, marker: &MarkerEnvironment) -> Result<Discovered, Error> {
+    if path.is_symlink() {
+        return Err(Error::message(format!(
+            "lock file is a symbolic link: {}",
+            path.display()
+        )));
+    }
     if !path.is_file() {
         return Err(Error::message(format!(
             "lock file does not exist: {}",
