@@ -187,3 +187,21 @@ enum HgRemote {
     MissingAbsolute,
     Value(&'static str),
 }
+
+#[cfg(unix)]
+#[test]
+fn skips_hg_with_a_linked_dirstate() {
+    let repository = tempfile::tempdir().unwrap();
+    write_hgrc(repository.path(), REMOTE);
+    fs::write(repository.path().join("state"), "").unwrap();
+    std::os::unix::fs::symlink("../state", repository.path().join(".hg/dirstate")).unwrap();
+    let site = editable_site(repository.path());
+
+    assert_eq!(
+        freeze(&site, &MockProcesses::new()),
+        format!(
+            "# Editable hg install with no remote (demo==1)\n-e {}/\n",
+            repository.path().display()
+        )
+    );
+}
