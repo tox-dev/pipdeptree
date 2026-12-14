@@ -16,8 +16,8 @@ impl super::Vcs for Hg {
         ".hg"
     }
 
-    fn accepts_marker(&self, path: &Path) -> bool {
-        path.exists()
+    fn accepts_file(&self, _path: &Path) -> bool {
+        true
     }
 
     fn requirement(

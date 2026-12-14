@@ -145,16 +145,14 @@ fn ignores_oversized_hgrc() {
 }
 
 #[cfg(unix)]
-#[rstest]
-#[case::hgrc("hgrc", ".hg/hgrc")]
-#[case::hg_directory("", ".hg")]
-fn ignores_linked_hgrc(#[case] target: &str, #[case] link: &str) {
+#[test]
+fn ignores_linked_hgrc() {
     let outside = tempfile::tempdir().unwrap();
     fs::write(outside.path().join("hgrc"), REMOTE).unwrap();
     let repository = tempfile::tempdir().unwrap();
-    let link = repository.path().join(link);
+    let link = repository.path().join(".hg/hgrc");
     fs::create_dir_all(link.parent().unwrap()).unwrap();
-    std::os::unix::fs::symlink(outside.path().join(target), link).unwrap();
+    std::os::unix::fs::symlink(outside.path().join("hgrc"), link).unwrap();
 
     assert!(
         freeze_hg(repository.path(), Ok(process_output("abc")))

@@ -18,8 +18,8 @@ use shared::{VcsError, VcsResult, owned_like, path_url, reset_stall_budget};
 // dispatch, cache reset, and innermost-root selection all iterate this slice.
 trait Vcs {
     fn marker(&self) -> &'static str;
-    fn accepts_marker(&self, path: &Path) -> bool {
-        path.is_dir()
+    fn accepts_file(&self, _path: &Path) -> bool {
+        false
     }
     fn requirement(
         &self,
@@ -89,7 +89,15 @@ fn discover_checkout(location: &Path) -> Option<(PathBuf, &'static dyn Vcs)> {
             .filter(|(rejected, _)| !**rejected)
         {
             let candidate = directory.join(backend.marker());
-            let marked = backend.accepts_marker(&candidate);
+            let Ok(metadata) = candidate.symlink_metadata() else {
+                continue;
+            };
+            if metadata.is_symlink() {
+                *rejected = true;
+                continue;
+            }
+            let marked =
+                metadata.is_dir() || (metadata.is_file() && backend.accepts_file(&candidate));
             let trusted = marked && owned_like(&candidate, &location);
             // An outer checkout of this backend cannot bypass a refused inner marker.
             *rejected = marked && !trusted;

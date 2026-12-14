@@ -64,7 +64,8 @@ impl super::Vcs for Svn {
 fn pending_transaction(root: &Path) -> bool {
     root.ancestors().any(|directory| {
         let administrative = directory.join(".svn");
-        administrative.join("wc.db").is_symlink()
+        administrative.is_symlink()
+            || administrative.join("wc.db").is_symlink()
             || ["wc.db-journal", "wc.db-wal"].iter().any(|name| {
                 fs::symlink_metadata(administrative.join(name))
                     .is_ok_and(|pending| pending.len() > 0)

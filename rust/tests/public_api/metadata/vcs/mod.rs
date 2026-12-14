@@ -14,6 +14,55 @@ mod git;
 mod hg;
 mod svn;
 
+#[cfg(unix)]
+#[rstest]
+#[case::git(".git")]
+#[case::hg(".hg")]
+#[case::svn(".svn")]
+#[case::bzr(".bzr")]
+fn skips_linked_markers_whether_or_not_their_target_exists(#[case] marker: &str) {
+    let repository = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(
+        outside.path().join("missing"),
+        repository.path().join(marker),
+    )
+    .unwrap();
+    let site = editable_site(repository.path());
+    let expected = format!(
+        "# Editable install with no version control (demo==1)\n-e {}/\n",
+        repository.path().display()
+    );
+    let missing = freeze(&site, &MockProcesses::new());
+    fs::create_dir(outside.path().join("missing")).unwrap();
+
+    assert_eq!(
+        (missing, freeze(&site, &MockProcesses::new())),
+        (expected.clone(), expected)
+    );
+}
+
+#[test]
+fn recognizes_only_mercurial_among_plain_marker_files() {
+    let repository = tempfile::tempdir().unwrap();
+    for marker in [".hg", ".svn", ".bzr"] {
+        fs::write(repository.path().join(marker), "").unwrap();
+    }
+    let site = editable_site(repository.path());
+    let mut processes = MockProcesses::new();
+    expect_process(
+        &mut processes,
+        "hg",
+        &["parents", "--template={node}"],
+        Ok(process_output("abc")),
+    );
+
+    assert!(
+        freeze(&site, &processes)
+            .starts_with("# Editable hg install with no remote (demo==1)\n-e ")
+    );
+}
+
 #[rstest]
 #[case::bzr(
     ".bzr",
