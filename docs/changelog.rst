@@ -6,6 +6,56 @@
 
 .. towncrier release notes start
 
+.. _release-4-2-22:
+
+*********************
+ 4.2.22 (2026-12-14)
+*********************
+
+.. _release-4-2-22-fixed:
+
+Fixed
+-----
+
+- ``--summary`` now counts ``Requires-Python: ==3.13.*`` as a lower bound of ``3.13``. It ignored the wildcard and could
+  report a lower version or ``n/a`` (:pr:`1001`) by :user:`pacocartones` and :user:`gaborbernat`.
+
+.. _release-4-2-22-security:
+
+Security
+--------
+
+- A linked dist-info directory can no longer extend package size calculations to a parent of the installation prefix
+  (:pr:`996`) by :user:`gaborbernat`.
+- Escape percent signs and Unicode line and paragraph separators in Mermaid labels so package text cannot add directives
+  or edges to the diagram (:pr:`992`) by :user:`gaborbernat`.
+- Freeze falls back to the editable path when a Git transport prefix, an extra slash or a Mercurial URL list would leave
+  credentials in the output (:pr:`989`) by :user:`gaborbernat`.
+- Freeze keeps symbolic links in the recorded checkout path when it expands a relative Git remote, so the output no
+  longer reveals the target directory (:pr:`988`) by :user:`gaborbernat`.
+- Keep character references in package text literal in Graphviz labels. This stops ``dot`` from turning printable text
+  into terminal control characters in formats such as ``graphviz-plain`` and ``graphviz-svg`` (:pr:`990`) by
+  :user:`gaborbernat`.
+- List shared dependencies once per top-level package in ``text``, ``rich``, ``freeze`` and ``json-tree``. Different
+  requests for extras could repeat the same dependencies until pipdeptree ran out of memory (:pr:`1000`) by
+  :user:`gaborbernat`.
+- Package sizes skip ``RECORD`` paths that climb outside the installation prefix. Legacy editable detection compares
+  ``.egg-link`` paths without looking up their targets. Both lookups could reveal whether other directories existed
+  (:pr:`999`) by :user:`gaborbernat`.
+- Replace control characters other than tabs with U+FFFD in dependency declarations from ``from-index``. This keeps
+  package metadata from sending terminal controls through ``-o json`` and ``-o json-tree`` (:pr:`998`) by
+  :user:`gaborbernat`.
+- Use the editable path for lightweight Bazaar checkouts so ``--freeze`` does not contact the remote branch (:pr:`997`)
+  by :user:`gaborbernat`.
+- Use the editable path in ``--freeze`` output when ``.hg/dirstate`` is a symbolic link so Mercurial cannot read the
+  linked file (:pr:`995`) by :user:`gaborbernat`.
+- When freezing editable installs, ignore symbolic links named ``.hg``, ``.svn`` or ``.bzr`` so the output cannot reveal
+  whether their targets exist (:pr:`993`) by :user:`gaborbernat`.
+- ``from-index`` strips credentials from index URLs with IPv6 zone identifiers and from errors about unnamed or unpinned
+  Git requirements and unsupported URLs (:pr:`991`) by :user:`gaborbernat`.
+- ``from-lock`` rejects a symbolic link as the lock file. Its errors could reveal whether the target existed and, for
+  some inputs, how many bytes it contained (:pr:`994`) by :user:`gaborbernat`.
+
 .. _release-4-2-21:
 
 *********************
