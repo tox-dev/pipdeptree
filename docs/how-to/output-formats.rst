@@ -23,12 +23,12 @@ Unicode box-drawing tree:
     ├── pluggy [required: >=1.5,<2, installed: 1.6.0]
     └── Pygments [required: >=2.7.2, installed: 2.20.0]
 
-Each tree lists a package's dependencies once per top-level package. A later line for the same package, reached with the
-same extras, ends in ``(*)``: its dependencies appear above, under its first line. A line that closes a dependency cycle
-ends in ``(*)`` too, since the package it names is one of its own ancestors. If that line requests an extra that adds
-dependencies the ancestor's line does not list, such as ``dask[complete]`` below ``dask``, it lists them instead. A
-package without dependencies does not get the marker. ``rich`` uses the same marker, and ``freeze`` keeps the line
-without it, so the output stays a valid requirements file.
+Each tree lists a package's dependencies once per top-level package. When another requirement for the same package
+requests different extras, the tree lists only the dependencies those extras add. This also applies when a package
+requires an extra of itself, such as ``dask[complete]`` below ``dask``.
+
+If all the dependencies already appear above, the line ends in ``(*)``. A package without dependencies gets no marker.
+``rich`` uses the same marker. ``freeze`` omits it so the output stays a valid requirements file.
 
 When ``--depth`` cuts a package's first listing short, a later line with more levels left below it lists its
 dependencies again.

@@ -246,16 +246,9 @@ fn lists_what_an_extra_adds_below_its_own_package_in_json_tree() {
             &extra["key"],
             &extra["dependencies"][0]["key"],
             &extra["dependencies"][0]["dependencies"][0]["key"],
-            &extra["dependencies"][1]["key"],
-            &extra["dependencies"][1]["repeated"],
+            extra["dependencies"].as_array().unwrap().len(),
         ),
-        (
-            &json!("helper"),
-            &json!("cryptography"),
-            &json!("cffi"),
-            &json!("helper"),
-            &json!(true)
-        )
+        (&json!("helper"), &json!("cryptography"), &json!("cffi"), 1)
     );
 }
 

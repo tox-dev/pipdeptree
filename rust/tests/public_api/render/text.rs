@@ -289,14 +289,13 @@ fn lists_a_cycle_no_root_reaches(
         "web==1\n",
         "└── helper [required: Any, installed: 1]\n",
         "    └── helper [required: Any, installed: 1]\n",
-        "        ├── cryptography [required: Any, installed: 1, extra: x]\n",
-        "        │   └── cffi [required: Any, installed: 1]\n",
-        "        └── helper [required: Any, installed: 1] (*)\n",
+        "        └── cryptography [required: Any, installed: 1, extra: x]\n",
+        "            └── cffi [required: Any, installed: 1]\n",
     )
 )]
 #[case::freeze(
     &["--freeze"],
-    "web==1\n  helper==1\n    helper==1\n      cryptography==1\n        cffi==1\n      helper==1\n"
+    "web==1\n  helper==1\n    helper==1\n      cryptography==1\n        cffi==1\n"
 )]
 #[case::reverse(
     &["--reverse"],
@@ -325,9 +324,8 @@ fn lists_a_cycle_no_root_reaches(
         "└── cffi [required: Any, installed: 1]\n",
         "helper==1\n",
         "└── helper [required: Any, installed: 1]\n",
-        "    ├── cryptography [required: Any, installed: 1, extra: x]\n",
-        "    │   └── cffi [required: Any, installed: 1]\n",
-        "    └── helper [required: Any, installed: 1] (*)\n",
+        "    └── cryptography [required: Any, installed: 1, extra: x]\n",
+        "        └── cffi [required: Any, installed: 1]\n",
     )
 )]
 fn lists_what_an_extra_adds_below_its_own_package(#[case] args: &[&str], #[case] expected: &str) {
@@ -677,4 +675,43 @@ fn leaves(count: usize, marker: &str) -> String {
         let _ = writeln!(lines, "Requires-Dist: leaf{}<{number}{marker}", number % 20);
         lines
     })
+}
+
+#[rstest]
+#[case::text(&[], "", " [")]
+#[case::rich(&["--output", "rich"], "", " required")]
+#[case::freeze(&["--freeze"], "", "==")]
+#[case::json_tree(&["--json-tree"], "\"key\": \"", "\"")]
+fn lists_only_what_each_extra_adds(
+    #[case] args: &[&str],
+    #[case] prefix: &str,
+    #[case] suffix: &str,
+) {
+    let site = super::PackageSite::new();
+    write_requiring(&site, "app", &["lib[a]", "lib[b]", "lib[x]", "lib[x,y]"]);
+    write_requiring(
+        &site,
+        "lib",
+        &[
+            "base",
+            "cli; extra == 'x'",
+            "theme; extra == 'y'",
+            "absent; extra == 'a'",
+            "hidden; extra == 'b'",
+        ],
+    );
+    for name in ["base", "cli", "theme", "hidden"] {
+        write_requiring(&site, name, &[] as &[&str]);
+    }
+
+    let output = execute(&site, &[args, &["--exclude", "hidden"]].concat());
+
+    assert_eq!(
+        ["lib", "base", "cli", "theme", "absent", "hidden"].map(|name| text(&output)
+            .matches(&format!("{prefix}{name}{suffix}"))
+            .count()),
+        [4, 1, 1, 1, 0, 0],
+        "{}",
+        text(&output)
+    );
 }

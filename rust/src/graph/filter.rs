@@ -69,8 +69,7 @@ impl MissingFilter {
 
 impl Graph {
     pub fn apply_filters(&mut self, spec: &FilterSpec) -> Result<(), FilterError> {
-        // The expanded, reverse-edge and unique caches depend on extras, not visibility; only
-        // the cycle components change when filters hide nodes.
+        self.tree_groups.take();
         self.cycles.take();
         self.missing_filter = None;
         let canonical_excludes = spec
