@@ -52,12 +52,17 @@ impl EggLinks {
         {
             return None;
         }
-        let location = metadata_dir.parent()?.canonicalize().ok()?;
+        let location = std::path::absolute(metadata_dir.parent()?).ok()?;
         let names = egg_link_names(package);
         self.0
             .iter()
             .flat_map(|links| names.iter().filter_map(|name| links.get(name)))
-            .find(|target| target.canonicalize().is_ok_and(|target| target == location))
+            .find(|target| {
+                !target
+                    .components()
+                    .any(|part| part == std::path::Component::ParentDir)
+                    && std::path::absolute(target).is_ok_and(|target| target == location)
+            })
     }
 }
 
