@@ -412,12 +412,16 @@ fn renders_empty_summary() {
     );
 }
 
-#[test]
-fn includes_compatible_release_requires_python_floors() {
+#[rstest]
+#[case::compatible_release("~=3.13")]
+#[case::wildcard("==3.13.*")]
+#[case::exact("==3.13")]
+#[case::excluded(">=3.13,!=3.14.*,<3.16")]
+fn includes_requires_python_floors(#[case] requires_python: &str) {
     let site = PackageSite::new();
     site.write(
-        "compatible-1.dist-info",
-        "Name: compatible\nVersion: 1\nRequires-Python: ~=3.13\n",
+        "higher-1.dist-info",
+        &format!("Name: higher\nVersion: 1\nRequires-Python: {requires_python}\n"),
     );
     site.write(
         "floor-1.dist-info",

@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::str::FromStr;
 
 use anstyle::Style;
-use pep508_rs::pep440_rs::{Version, VersionSpecifiers};
+use pep508_rs::pep440_rs::{Operator, VersionSpecifiers};
 use serde_json::json;
 use textwrap::core::display_width;
 
@@ -338,28 +338,23 @@ fn has_copyleft(licenses: &BTreeMap<String, usize>) -> bool {
 }
 
 fn min_requires_python(graph: &Graph) -> String {
-    let mut versions = Vec::new();
-    for raw in graph
+    graph
         .visible_indices()
         .filter_map(|index| graph.nodes[index].package.requires_python())
-    {
-        if VersionSpecifiers::from_str(raw).is_err() {
-            continue;
-        }
-        for specifier in raw.split(',').map(str::trim) {
-            if let Some(version) = specifier
-                .strip_prefix(">=")
-                .or_else(|| specifier.strip_prefix('>'))
-                .or_else(|| specifier.strip_prefix("~="))
-                .or_else(|| specifier.strip_prefix("=="))
-                && let Ok(version) = Version::from_str(version.trim())
-            {
-                versions.push(version);
-            }
-        }
-    }
-    versions
-        .into_iter()
+        .filter_map(|raw| VersionSpecifiers::from_str(raw).ok())
+        .flatten()
+        .filter_map(|specifier| {
+            let (operator, version) = specifier.into_parts();
+            matches!(
+                operator,
+                Operator::GreaterThan
+                    | Operator::GreaterThanEqual
+                    | Operator::TildeEqual
+                    | Operator::Equal
+                    | Operator::EqualStar
+            )
+            .then_some(version)
+        })
         .max()
         .map_or_else(|| "n/a".to_string(), |version| version.to_string())
 }
