@@ -165,7 +165,8 @@ jobs:
         env:
           CONSTRAINTS_PATH: ${{ steps.constraints.outputs.path }}
         run: cp "$CONSTRAINTS_PATH" .release-build-constraints.txt
-      - name: ⚙️ Apply active Nab cutoff exceptions to wheel tests
+      - &nab-cutoffs
+        name: ⚙️ Apply active Nab cutoff exceptions to builds and wheel tests
         shell: bash
         run: |
           uv run --no-project --python 3.15 python - <<'EOF_PY' > .release-uv.toml
@@ -184,7 +185,7 @@ jobs:
         uses: pypa/cibuildwheel@v4.3.5
         env:
           CIBW_ARCHS: ${{ matrix.platform.arch }}
-          CIBW_BUILD_FRONTEND: "uv; args: --build-constraint .release-build-constraints.txt --require-hashes"
+          CIBW_BUILD_FRONTEND: "uv; args: --config-file .release-uv.toml --build-constraint .release-build-constraints.txt --require-hashes"
           UV_PYTHON: ""
           # Install the toolchain and its components up front. Left to rust-toolchain.toml, the first cargo
           # call in each container provisions them on demand, which races and conflicts on the cargo-clippy
@@ -230,7 +231,7 @@ jobs:
             fi
             "$wheel" tags --python-tag cp311 --remove "${wheels[@]}"
           fi
-      # python_sbom.backend wrote an SBOM during the build, but repair and the retag above rename the wheel and may
+      # Repair and retagging change the wheel name and may
       # bundle libraries, so describe the wheels again as they will be published. embed lists the packages of the
       # environment it runs in, so it runs from one installed from the same hashed build constraints the build used.
       - name: 📝 Write the SBOM into the finished wheels
@@ -282,11 +283,12 @@ jobs:
           lock: pylock.build.toml
           target-platform: linux_x86_64
           targets: 3.15.0:cpython
+      - *nab-cutoffs
       - name: 🏗️ Build source distribution
         env:
           CONSTRAINTS_PATH: ${{ steps.constraints.outputs.path }}
         run: |
-          uv build --sdist --python 3.15 --out-dir dist \
+          uv build --config-file .release-uv.toml --sdist --python 3.15 --out-dir dist \
             --build-constraints "$CONSTRAINTS_PATH" --require-build-hashes
       - name: 📤 Store source distribution
         uses: actions/upload-artifact@v7.0.2
