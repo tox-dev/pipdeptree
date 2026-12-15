@@ -6,6 +6,21 @@
 
 .. towncrier release notes start
 
+.. _release-4-2-23:
+
+*********************
+ 4.2.23 (2026-12-15)
+*********************
+
+.. _release-4-2-23-packaging:
+
+Packaging
+---------
+
+- Editable installs no longer need the software bill of materials (SBOM) generator. For wheel or source builds without
+  build isolation, install the ``build`` dependency group to include ``python-sbom>=0.6`` (:pr:`1006`) by
+  :user:`gaborbernat`.
+
 .. _release-4-2-22:
 
 *********************
