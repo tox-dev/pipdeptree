@@ -24,12 +24,12 @@ repos:
       - id: codespell
         priority: 8
   - repo: https://github.com/tox-dev/tox-toml-fmt
-    rev: "ce8a9cc87d28209b6661ed5b300de5880ddd6193" # frozen: v1.12.3
+    rev: "309179ea5af45df5b10b359efebc350cc0d944bb" # frozen: v1.12.4
     hooks:
       - id: tox-toml-fmt
         priority: 3
   - repo: https://github.com/tox-dev/pyproject-fmt
-    rev: "57a6a0179af6096bc1f791cf92d4b0c3aaa84c41" # frozen: v2.31.3
+    rev: "6047d757bd7d8cf96bb6abdad75b15edd93f489b" # frozen: v2.31.4
     hooks:
       - id: pyproject-fmt
         priority: 3
@@ -40,13 +40,13 @@ repos:
         priority: 5
         args: ["--fix", "--unsafe-fixes", "--exit-non-zero-on-fix"]
   - repo: https://github.com/henryiii/flake8-lazy
-    rev: 7f268b3b3aaf7feca756ca610e37971382976365 # frozen: v0.11.0
+    rev: 902f401b8bf051ff7e0acb03c4bee38005204859 # frozen: v1.0.0
     hooks:
       - id: flake8-lazy
         priority: 4
         files: ^src/pipdeptree/
   - repo: https://github.com/gaborbernat/simplint-pre-commit
-    rev: "72393d51e07b61f8d0200a500b0bfee7a28a2367" # frozen: v0.14.8
+    rev: "6029b8bf79137b9b745060824ecb1ca538b86337" # frozen: v0.15.0
     hooks:
       - id: simplint
         priority: 6
