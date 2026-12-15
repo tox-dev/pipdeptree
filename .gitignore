@@ -4,6 +4,7 @@
 dist/
 .tox/
 /.python-packages/
+/.release-uv.toml
 /src/pipdeptree/_rust*.so
 /target
 /uv.lock
