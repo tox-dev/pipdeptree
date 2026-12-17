@@ -6,6 +6,29 @@
 
 .. towncrier release notes start
 
+.. _release-4-2-24:
+
+*********************
+ 4.2.24 (2026-12-17)
+*********************
+
+.. _release-4-2-24-fixed:
+
+Fixed
+-----
+
+- ``from-index --requirements`` now ends a comment line at its line break, as pip does. A comment ending in a backslash,
+  such as ``# wheels live in C:\wheels\``, used to hide the requirement on the next line (:pr:`1003`) by
+  :user:`pacocartones` and :user:`gaborbernat`.
+
+.. _release-4-2-24-packaging:
+
+Packaging
+---------
+
+- Source distributions again record the release commit, so wheels built from source can include it in their software
+  bill of materials (:pr:`1007`) by :user:`gaborbernat`.
+
 .. _release-4-2-23:
 
 *********************
