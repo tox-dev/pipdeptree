@@ -1173,7 +1173,7 @@ sha256 = "04e15df7083642d5b791e51f597cffef8a92d770ecf5160c529b5a7b53b40100"
 
 [tool.nab]
 nab-version = "0.0.32"
-created-at = 2026-12-08T19:56:31.878979+00:00
+created-at = 2026-12-16T03:22:49.190709+00:00
 command-line = [
     "nab",
     "lock",
@@ -1195,6 +1195,7 @@ command-line = [
     "pypy",
     "--output",
     "pylock.build.toml",
+    "--upgrade",
 ]
 input-path = "pyproject.toml"
 mode = "universal"
@@ -1215,6 +1216,6 @@ cli-project-overrides = [
 
 [tool.nab.validation]
 version = 1
-all-inputs-sha256 = "158525886bdd104eb76b0f3a4995b181df02a54fc8519f931cef2d3e63fe1090"
-selection-inputs-sha256 = "8fc17ba1afefd1d088f16c525f9fbf9df2a3a3212ca752cc293f2220357f6bcf"
+all-inputs-sha256 = "d05ddc5ae35e8fb722fceaec3590f1bbf5263e166e86f35b2f073e9a2c39a3cb"
+selection-inputs-sha256 = "6a058b49fc2ac92164f8eee90fd6782128840306500fad1ca671350be2f96d73"
 contents-sha256 = "2a044a6c8366d55993b190428dc2e8d921e10188c70b968db1a66b5fc91726d4"
