@@ -566,7 +566,7 @@ fn parses_pip_requirement_file_syntax() {
     fs::write(directory.path().join("nested.txt"), "nested-package\n").unwrap();
     fs::write(
         directory.path().join("requirements.txt"),
-        "-rnested.txt\nparent\t# tab comment\n",
+        "-rnested.txt\n# wheels live in C:\\wheels\\\nparent\t# tab comment\n",
     )
     .unwrap();
     let capture = directory.path().join("capture.txt");
