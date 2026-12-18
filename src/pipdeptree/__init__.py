@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from typing import Self
 
 
-def render(  # ruff:ignore[too-many-arguments,non-empty-init-module]  # Keep the public function at its import path.
+def render(  # ruff:ignore[too-many-parameters,non-empty-init-module]  # Keep the public function at its import path.
     *,
     packages: str | None = None,
     exclude: str | None = None,
