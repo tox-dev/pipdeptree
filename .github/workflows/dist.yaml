@@ -182,7 +182,7 @@ jobs:
                   print(f'"{name}" = "{until.isoformat()}"')
           EOF_PY
       - name: 🏗️ Build wheels
-        uses: pypa/cibuildwheel@v4.3.5
+        uses: pypa/cibuildwheel@v4.4.0
         env:
           CIBW_ARCHS: ${{ matrix.platform.arch }}
           CIBW_BUILD_FRONTEND: "uv; args: --config-file .release-uv.toml --build-constraint .release-build-constraints.txt --require-hashes"
