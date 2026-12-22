@@ -613,6 +613,37 @@ def test_cli_index_builds_dynamic_local_source(
     assert (code, capsys.readouterr().out) == (0, "local==1\n")
 
 
+def test_cli_index_resolves_pinned_git_source(
+    entry_point: Callable[[Sequence[str] | None], int | None],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    source: Final[Path] = tmp_path / "source"
+    source.mkdir()
+    (source / "pyproject.toml").write_text('[project]\nname = "demo"\nversion = "1"\n')
+    executable: Final[str | None] = shutil.which("git")
+    assert executable is not None
+    identity: Final[tuple[str, ...]] = ("-c", "user.name=Test", "-c", "user.email=test@example.com")
+    for args in (("init",), ("add", "."), (*identity, "-c", "commit.gpgsign=false", "commit", "-m", "Initial commit")):
+        subprocess.run([executable, *args], cwd=source, capture_output=True, check=True)
+    commit: Final[str] = subprocess.run(
+        [executable, "rev-parse", "HEAD"], cwd=source, capture_output=True, text=True, check=True
+    ).stdout.strip()
+    index: Final[Path] = tmp_path / "index"
+    index.mkdir()
+    monkeypatch.setenv("NAB_CACHE_DIR", str(tmp_path / "cache"))
+
+    code: Final[int | None] = entry_point([
+        "from-index",
+        f"demo @ git+{source.as_uri()}@{commit}",
+        "--index-url",
+        index.as_uri(),
+    ])
+
+    assert (code, capsys.readouterr()) == (0, ("demo==1\n", ""))
+
+
 @pytest.mark.parametrize(
     "source",
     [
