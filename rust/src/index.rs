@@ -31,7 +31,6 @@ const RESOLVER_IMPORT_ERROR: &str =
     "The from-index subcommand requires nab, nab-index and nab-project";
 const PYPI_NAME: &str = "pypi";
 const PYPI_URL: &str = "https://pypi.org/simple";
-const GIT_SCHEMES: [&str; 5] = ["git+https", "git+ssh", "git+http", "git+file", "git+git"];
 const SOURCE_CONSTRAINT_ERROR: &str = "source requirements cannot be constraints";
 
 #[derive(Debug, Default)]
@@ -136,8 +135,6 @@ struct Tool {
 struct Nab {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     constraints: Vec<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    vcs: Option<VcsPolicy>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     local_sources: Vec<LocalSource>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -153,13 +150,6 @@ struct Nab {
 struct PackageRule {
     r#match: [String; 1],
     build_policy: &'static str,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "kebab-case")]
-struct VcsPolicy {
-    policy: &'static str,
-    allowed_schemes: [&'static str; 5],
 }
 
 pub fn resolve(
@@ -812,11 +802,8 @@ fn render_pyproject(inputs: &Inputs) -> String {
         tool: has_nab.then(|| Tool {
             nab: Nab {
                 constraints: inputs.constraints.clone(),
-                vcs: (!inputs.vcs_sources.is_empty()).then_some(VcsPolicy {
-                    policy: "allow",
-                    allowed_schemes: GIT_SCHEMES,
-                }),
                 local_sources: inputs.local_sources.clone(),
+                // The resolver's default policy admits the exact URL of each listed source.
                 vcs_sources: inputs.vcs_sources.clone(),
                 // The resolver's default policy already builds a listed local source. A listed
                 // clone needs build-remote, which, set for the whole resolve, would also run the
