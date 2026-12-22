@@ -624,6 +624,7 @@ def test_cli_index_resolves_pinned_git_source(
     (source / "pyproject.toml").write_text('[project]\nname = "demo"\nversion = "1"\n')
     executable: Final[str | None] = shutil.which("git")
     assert executable is not None
+    monkeypatch.setenv("GIT_DEFAULT_HASH", "sha1")
     identity: Final[tuple[str, ...]] = ("-c", "user.name=Test", "-c", "user.email=test@example.com")
     for args in (("init",), ("add", "."), (*identity, "-c", "commit.gpgsign=false", "commit", "-m", "Initial commit")):
         subprocess.run([executable, *args], cwd=source, capture_output=True, check=True)
