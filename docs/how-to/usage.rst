@@ -553,6 +553,10 @@ pipdeptree runs on Python 3.11 or newer, so the marker fails, ``from-lock`` drop
     build==1.5.0
     └── importlib-metadata [candidate: ?]
 
+A marker can also test ``extras`` or ``dependency_groups``. ``from-lock`` selects neither, so such a comparison never
+drops an entry; the rest of the marker still does. On Linux, ``"test" in dependency_groups and sys_platform == "win32"``
+drops the entry and ``"test" in dependency_groups`` keeps it.
+
 ``from-lock`` does not render several targets from one lock at once; run pipdeptree under an interpreter that
 matches the other environment to project the lock for it.
 

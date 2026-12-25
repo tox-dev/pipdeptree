@@ -12,6 +12,7 @@ mod version;
 #[case::extras("broken_[feature]")]
 #[case::specifier("broken_>=1")]
 #[case::url("broken_ @ https://example.com/broken.whl")]
+#[case::lock_marker("child ; 'feature' in extras")]
 fn names_the_distribution_with_an_invalid_requirement(#[case] requirement: &str) {
     let site = PackageSite::new();
     site.write(

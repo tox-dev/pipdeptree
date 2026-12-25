@@ -32,6 +32,21 @@ impl Marker {
     // `extra` comparisons are evaluated, which is enough to tell whether the marker parses.
     // Operands and operators wait on explicit stacks, so nesting cannot exhaust the call stack.
     pub fn parse(raw: &str, environment: Option<&MarkerEnvironment>) -> Option<Self> {
+        Self::parse_comparisons(raw, environment, false)
+    }
+
+    // PEP 751 adds `extras` and `dependency_groups` to the markers of a lock, and pep508_rs knows
+    // neither. A lock render selects no extra or group, so a comparison with one of them counts as
+    // true and only the rest of the marker can rule the package out.
+    pub fn parse_lock(raw: &str, environment: &MarkerEnvironment) -> Option<Self> {
+        Self::parse_comparisons(raw, Some(environment), true)
+    }
+
+    fn parse_comparisons(
+        raw: &str,
+        environment: Option<&MarkerEnvironment>,
+        lock: bool,
+    ) -> Option<Self> {
         let mut operands = Vec::new();
         let mut operators = Vec::new();
         let mut rest = raw.trim_start();
@@ -41,11 +56,13 @@ impl Marker {
                 rest = inner.trim_start();
             }
             let (comparison, tail) = rest.split_at(comparison_end(rest));
-            operands.push(
+            operands.push(if lock && compares_selection(comparison) {
+                Some(Self::ALWAYS)
+            } else {
                 MarkerExpression::from_str(comparison)
                     .ok()?
-                    .map(|comparison| Self::comparison(comparison, environment)),
-            );
+                    .map(|comparison| Self::comparison(comparison, environment))
+            });
             rest = tail;
             while let Some(outer) = rest.strip_prefix(')') {
                 loop {
@@ -139,6 +156,22 @@ fn apply(operands: &mut Vec<Option<Marker>>, operator: Operator) {
         (Some(left), Some(right)) => Some(left.combine(right, operator == Operator::And)),
         (left, right) => left.or(right),
     });
+}
+
+// Whether a comparison reads `"name" in extras` or `"name" not in dependency_groups`.
+fn compares_selection(comparison: &str) -> bool {
+    ['"', '\''].into_iter().any(|quote| {
+        comparison
+            .strip_prefix(quote)
+            .and_then(|name| name.split_once(quote))
+            .is_some_and(|(_, rest)| {
+                matches!(
+                    *rest.split_whitespace().collect::<Vec<_>>(),
+                    ["in", "extras" | "dependency_groups"]
+                        | ["not", "in", "extras" | "dependency_groups"]
+                )
+            })
+    })
 }
 
 // A comparison runs up to the next `)`, `and` or `or` outside quotes; pep508_rs validates what
