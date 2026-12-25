@@ -543,10 +543,13 @@ impl Graph {
         UniqueDependencies::new(self, cache, index)
     }
 
+    // A package that requests an extra of itself, as `dask[dataframe]` does, does not keep itself
+    // installed, so that edge is left out.
     fn active_targets(&self, index: usize) -> impl Iterator<Item = usize> + '_ {
         self.expanded_children_cache()[index]
             .iter()
             .filter_map(move |slot| self.nodes[index].dependencies[*slot].target)
+            .filter(move |target| *target != index)
     }
 
     pub fn roots(&self, reverse: bool, list_all: bool) -> Vec<usize> {
@@ -641,8 +644,8 @@ impl Graph {
                 .filter(|component| {
                     component.len() > 1
                         || self
-                            .active_targets(component[0])
-                            .any(|child| child == component[0])
+                            .expanded_children(component[0])
+                            .any(|dependency| dependency.target == Some(component[0]))
                 })
                 .collect()
         })

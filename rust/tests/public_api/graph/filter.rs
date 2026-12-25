@@ -1,5 +1,5 @@
 use super::super::common::{PackageSite, execute, execute_in, stdout};
-use super::{collect_tree_names, complex_site, visible_names};
+use super::{collect_tree_names, complex_site, self_extra_site, visible_names};
 use rstest::rstest;
 use serde_json::Value;
 use std::fmt::Write as _;
@@ -72,6 +72,27 @@ fn keeps_shared_dependencies_of_excluded_packages() {
     assert_eq!(
         (output.code, visible_names(&output), output.stderr.as_str()),
         (0, vec!["keeper".to_string(), "shared".to_string()], "")
+    );
+}
+
+#[rstest]
+#[case::nothing_else(&["app"], &[])]
+#[case::another_package(&["app", "other"], &["array", "dask", "other"])]
+fn excludes_a_dependency_that_requests_its_own_extra(
+    #[case] dependents: &[&str],
+    #[case] expected: &[&str],
+) {
+    let site = self_extra_site(dependents);
+
+    let output = execute_in(
+        &site,
+        &["--exclude", "app", "--exclude-dependencies", "--json"],
+    );
+    let expected = expected.iter().map(ToString::to_string).collect::<Vec<_>>();
+
+    assert_eq!(
+        (output.code, visible_names(&output), output.stderr.as_str()),
+        (0, expected, "")
     );
 }
 

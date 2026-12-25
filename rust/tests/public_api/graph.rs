@@ -171,6 +171,73 @@ fn follows_unique_dependencies_through_chains_and_cycles() {
     );
 }
 
+// `complete` requests another extra of its own package, as `dataframe` does in dask.
+fn self_extra_site(dependents: &[&str]) -> PackageSite {
+    let site = PackageSite::new();
+    for name in dependents {
+        site.write(
+            &format!("{name}-1.dist-info"),
+            &format!("Name: {name}\nVersion: 1\nRequires-Dist: dask[complete]\n"),
+        );
+    }
+    site.write(
+        "dask-1.dist-info",
+        concat!(
+            "Name: dask\nVersion: 1\n",
+            "Requires-Dist: array; extra == 'array'\n",
+            "Requires-Dist: dask[array]; extra == 'complete'\n",
+        ),
+    );
+    site.write("array-1.dist-info", "Name: array\nVersion: 1\n");
+    site
+}
+
+#[rstest]
+#[case::one_dependent(&["app"], &["array", "dask"])]
+#[case::two_dependents(&["app", "other"], &[])]
+fn counts_a_unique_dependency_that_requests_its_own_extra(
+    #[case] dependents: &[&str],
+    #[case] expected: &[&str],
+) {
+    let site = self_extra_site(dependents);
+
+    let output = execute_in(&site, &["--computed", "unique-deps-names", "--json"]);
+    let value: Value = serde_json::from_slice(&output.stdout).unwrap();
+
+    assert_eq!(
+        (
+            value[0]["package"]["key"].as_str(),
+            &value[0]["package"]["computed"]["unique_deps_names"],
+        ),
+        (Some("app"), &serde_json::json!(expected))
+    );
+}
+
+#[rstest]
+#[case::nothing_requires_it(&[], &["--packages", "dask[complete]"], [2, 1, 1, 1])]
+#[case::another_package_requires_it(&["app"], &[], [3, 1, 2, 1])]
+fn summarizes_a_package_that_requests_its_own_extra(
+    #[case] dependents: &[&str],
+    #[case] args: &[&str],
+    #[case] expected: [u64; 4],
+) {
+    let site = self_extra_site(dependents);
+
+    let output = execute_in(&site, &[args, &["--summary", "--output", "json"]].concat());
+    let summary: Value = serde_json::from_slice(&output.stdout).unwrap();
+
+    assert_eq!(
+        [
+            "total_packages",
+            "direct_dependencies",
+            "transitive_dependencies",
+            "cyclic_dependencies",
+        ]
+        .map(|field| summary[field].as_u64().unwrap()),
+        expected
+    );
+}
+
 #[test]
 fn reports_cycle_chains() {
     let site = PackageSite::new();
