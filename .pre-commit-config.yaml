@@ -24,17 +24,17 @@ repos:
       - id: codespell
         priority: 8
   - repo: https://github.com/tox-dev/tox-toml-fmt
-    rev: "309179ea5af45df5b10b359efebc350cc0d944bb" # frozen: v1.12.4
+    rev: "dedd7ec83c178bde8b924b12403650aa30384880" # frozen: v1.13.1
     hooks:
       - id: tox-toml-fmt
         priority: 3
   - repo: https://github.com/tox-dev/pyproject-fmt
-    rev: "6047d757bd7d8cf96bb6abdad75b15edd93f489b" # frozen: v2.31.4
+    rev: "33b740b07329c1bfffaa2831e225b894eb61dccd" # frozen: v2.31.6
     hooks:
       - id: pyproject-fmt
         priority: 3
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: "38633d9dcfcefeec97cfd6ca7d3466f08dd696d4" # frozen: v0.17.7
+    rev: "580f4ecf88124e8226fb96231fe92f115d14b339" # frozen: v0.17.8
     hooks:
       - id: ruff-check
         priority: 5
@@ -46,12 +46,12 @@ repos:
         priority: 4
         files: ^src/pipdeptree/
   - repo: https://github.com/gaborbernat/simplint-pre-commit
-    rev: "6029b8bf79137b9b745060824ecb1ca538b86337" # frozen: v0.15.0
+    rev: "0f64858a9561c2e5df847d84ba3a5c52703ee093" # frozen: v0.15.1
     hooks:
       - id: simplint
         priority: 6
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: "38633d9dcfcefeec97cfd6ca7d3466f08dd696d4" # frozen: v0.17.7
+    rev: "580f4ecf88124e8226fb96231fe92f115d14b339" # frozen: v0.17.8
     hooks:
       - id: ruff-format
         priority: 7
