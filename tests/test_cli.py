@@ -24,6 +24,7 @@ import pytest
 from nab.config import model as nab_model
 
 from pipdeptree import __version__
+from pipdeptree._runner import _write  # ruff:ignore[import-private-name]  # Verify temp filename suffix directly.
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -934,3 +935,34 @@ def test_cli_freeze_output_does_not_depend_on_paths_a_git_config_names(
     assert (missing, capsys.readouterr().out) == (
         "-e git+https://example.com/demo.git@0123456789abcdef0123456789abcdef01234567#egg=demo\n",
     ) * 2
+
+
+@pytest.mark.parametrize(
+    ("graphviz_format", "expected_suffix"),
+    [
+        pytest.param("png:cairo", ".png", id="renderer"),
+        pytest.param("pdf:cairo:cairo", ".pdf", id="renderer-and-formatter"),
+    ],
+)
+def test_write_graphviz_binary_strips_renderer_suffix(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    graphviz_format: str,
+    expected_suffix: str,
+) -> None:
+    stream = io.StringIO()
+    opener = mocker.create_autospec(webbrowser.open, return_value=True)
+    named_temporary_file = tempfile.NamedTemporaryFile
+    monkeypatch.setattr(stream, "isatty", lambda: True)
+    monkeypatch.setattr(tempfile, "NamedTemporaryFile", partial(named_temporary_file, dir=tmp_path))
+    monkeypatch.setattr(webbrowser, "open", opener)
+
+    _write(stream, b"\x89PNG\r\n\x1a\n", graphviz_format=graphviz_format)
+    created = next(tmp_path.glob(f"*{expected_suffix}"))
+
+    assert (created.suffix, created.read_bytes(), opener.call_args.args) == (
+        expected_suffix,
+        b"\x89PNG\r\n\x1a\n",
+        (str(created),),
+    )
