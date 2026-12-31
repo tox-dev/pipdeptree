@@ -320,16 +320,15 @@ fn scp_remote(value: &str) -> Option<String> {
     {
         return None;
     }
-    let valid_host = host.split_once('@').map_or_else(
-        || !host.is_empty(),
-        |(user, hostname)| {
+    let valid_host = host
+        .split_once('@')
+        .map_or(!host.is_empty(), |(user, hostname)| {
             !user.is_empty()
                 && user
                     .chars()
                     .all(|character| character.is_ascii_alphanumeric() || character == '_')
                 && !hostname.is_empty()
-        },
-    );
+        });
     valid_host.then(|| format!("ssh://{host}/{}", quote_git_path(&path.replace('%', "%25"))))
 }
 

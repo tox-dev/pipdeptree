@@ -1,22 +1,22 @@
 lock-version = "1.0"
 environments = [
-    "python_version == \"3.11\" and sys_platform == \"linux\" and platform_machine == \"x86_64\" and implementation_name == \"pypy\" and platform_python_implementation == \"PyPy\"",
-    "python_version == \"3.11\" and sys_platform == \"linux\" and platform_machine == \"aarch64\" and implementation_name == \"pypy\" and platform_python_implementation == \"PyPy\"",
-    "python_version == \"3.11\" and sys_platform == \"darwin\" and platform_machine == \"x86_64\" and implementation_name == \"pypy\" and platform_python_implementation == \"PyPy\"",
-    "python_version == \"3.11\" and sys_platform == \"darwin\" and platform_machine == \"arm64\" and implementation_name == \"pypy\" and platform_python_implementation == \"PyPy\"",
-    "python_version == \"3.11\" and sys_platform == \"win32\" and platform_machine == \"AMD64\" and implementation_name == \"pypy\" and platform_python_implementation == \"PyPy\"",
-    "python_version == \"3.14\" and sys_platform == \"linux\" and platform_machine == \"x86_64\" and implementation_name == \"cpython\" and platform_python_implementation == \"CPython\"",
-    "python_version == \"3.14\" and sys_platform == \"linux\" and platform_machine == \"aarch64\" and implementation_name == \"cpython\" and platform_python_implementation == \"CPython\"",
-    "python_version == \"3.14\" and sys_platform == \"darwin\" and platform_machine == \"x86_64\" and implementation_name == \"cpython\" and platform_python_implementation == \"CPython\"",
-    "python_version == \"3.14\" and sys_platform == \"darwin\" and platform_machine == \"arm64\" and implementation_name == \"cpython\" and platform_python_implementation == \"CPython\"",
-    "python_version == \"3.14\" and sys_platform == \"win32\" and platform_machine == \"AMD64\" and implementation_name == \"cpython\" and platform_python_implementation == \"CPython\"",
-    "python_version == \"3.14\" and sys_platform == \"win32\" and platform_machine == \"ARM64\" and implementation_name == \"cpython\" and platform_python_implementation == \"CPython\"",
     "python_version == \"3.15\" and sys_platform == \"linux\" and platform_machine == \"x86_64\" and implementation_name == \"cpython\" and platform_python_implementation == \"CPython\"",
     "python_version == \"3.15\" and sys_platform == \"linux\" and platform_machine == \"aarch64\" and implementation_name == \"cpython\" and platform_python_implementation == \"CPython\"",
     "python_version == \"3.15\" and sys_platform == \"darwin\" and platform_machine == \"x86_64\" and implementation_name == \"cpython\" and platform_python_implementation == \"CPython\"",
     "python_version == \"3.15\" and sys_platform == \"darwin\" and platform_machine == \"arm64\" and implementation_name == \"cpython\" and platform_python_implementation == \"CPython\"",
     "python_version == \"3.15\" and sys_platform == \"win32\" and platform_machine == \"AMD64\" and implementation_name == \"cpython\" and platform_python_implementation == \"CPython\"",
     "python_version == \"3.15\" and sys_platform == \"win32\" and platform_machine == \"ARM64\" and implementation_name == \"cpython\" and platform_python_implementation == \"CPython\"",
+    "python_version == \"3.14\" and sys_platform == \"linux\" and platform_machine == \"x86_64\" and implementation_name == \"cpython\" and platform_python_implementation == \"CPython\"",
+    "python_version == \"3.14\" and sys_platform == \"linux\" and platform_machine == \"aarch64\" and implementation_name == \"cpython\" and platform_python_implementation == \"CPython\"",
+    "python_version == \"3.14\" and sys_platform == \"darwin\" and platform_machine == \"x86_64\" and implementation_name == \"cpython\" and platform_python_implementation == \"CPython\"",
+    "python_version == \"3.14\" and sys_platform == \"darwin\" and platform_machine == \"arm64\" and implementation_name == \"cpython\" and platform_python_implementation == \"CPython\"",
+    "python_version == \"3.14\" and sys_platform == \"win32\" and platform_machine == \"AMD64\" and implementation_name == \"cpython\" and platform_python_implementation == \"CPython\"",
+    "python_version == \"3.14\" and sys_platform == \"win32\" and platform_machine == \"ARM64\" and implementation_name == \"cpython\" and platform_python_implementation == \"CPython\"",
+    "python_version == \"3.11\" and sys_platform == \"linux\" and platform_machine == \"x86_64\" and implementation_name == \"pypy\" and platform_python_implementation == \"PyPy\"",
+    "python_version == \"3.11\" and sys_platform == \"linux\" and platform_machine == \"aarch64\" and implementation_name == \"pypy\" and platform_python_implementation == \"PyPy\"",
+    "python_version == \"3.11\" and sys_platform == \"darwin\" and platform_machine == \"x86_64\" and implementation_name == \"pypy\" and platform_python_implementation == \"PyPy\"",
+    "python_version == \"3.11\" and sys_platform == \"darwin\" and platform_machine == \"arm64\" and implementation_name == \"pypy\" and platform_python_implementation == \"PyPy\"",
+    "python_version == \"3.11\" and sys_platform == \"win32\" and platform_machine == \"AMD64\" and implementation_name == \"pypy\" and platform_python_implementation == \"PyPy\"",
 ]
 requires-python = ">=3.11"
 dependency-groups = [
@@ -230,28 +230,28 @@ sha256 = "f55f5728ff61d3dd54dbc5a397cf3f7307cb64b180c20b72afbebf01c9e2c8a0"
 
 [[packages]]
 name = "meson"
-version = "1.12.1"
+version = "1.13.0"
 marker = "\"build\" in dependency_groups"
 requires-python = ">=3.10"
 index = "https://pypi.org/simple/"
 
 [packages.sdist]
-name = "meson-1.12.1.tar.gz"
-upload-time = 2026-09-22T22:58:28.875366+00:00
-url = "https://files.pythonhosted.org/packages/f9/c9/8c9983f4f3d9c4e22fd76bcf8cd053e4472aefae45fd044669b6daa34b53/meson-1.12.1.tar.gz"
-size = 2524665
+name = "meson-1.13.0.tar.gz"
+upload-time = 2026-12-20T21:55:03.472354+00:00
+url = "https://files.pythonhosted.org/packages/03/4f/0791ef3439e8fb4c23bd300c877ee5f44609b8e5f27013aab25c78293e34/meson-1.13.0.tar.gz"
+size = 2609310
 
 [packages.sdist.hashes]
-sha256 = "ab0a6ca09f8ef70c564c8241fb5a23957886a0b53fb58412b5e07eaf07dba743"
+sha256 = "9c689a80a73bd51d98868f463f3554a64e4def838a609c2bfd223f048b0c2d02"
 
 [[packages.wheels]]
-name = "meson-1.12.1-py3-none-any.whl"
-upload-time = 2026-09-22T22:58:26.047814+00:00
-url = "https://files.pythonhosted.org/packages/57/99/36cd25f9598eef70db97577440a70a360af505f6f01c2338a18d1556079c/meson-1.12.1-py3-none-any.whl"
-size = 1108668
+name = "meson-1.13.0-py3-none-any.whl"
+upload-time = 2026-12-20T21:55:00.600784+00:00
+url = "https://files.pythonhosted.org/packages/c3/82/555c6632edbca6b5f76e37f1d82e9120a0bcad0f198a0180b6ed0fdcc10c/meson-1.13.0-py3-none-any.whl"
+size = 1142801
 
 [packages.wheels.hashes]
-sha256 = "930bc7542cbd9f57009e182fd014eba48cf1a0180a7b9006d2d32d8f168d8b02"
+sha256 = "7a0a42fbad2c72b18cfb78c6149e2005a8c425081380f7c6efdfd724afa389e2"
 
 [[packages]]
 name = "meson-python"
@@ -285,7 +285,7 @@ sha256 = "258fde948cf45aab5df23fcc9e17a9050ee73d4e1002fe6cf86519f61c414778"
 
 [[packages]]
 name = "nab"
-version = "0.0.33"
+version = "0.0.34"
 marker = "\"project-runtime\" in dependency_groups"
 requires-python = ">=3.10"
 dependencies = [
@@ -301,26 +301,26 @@ dependencies = [
 index = "https://pypi.org/simple/"
 
 [packages.sdist]
-name = "nab-0.0.33.tar.gz"
-upload-time = 2026-12-13T01:29:15.319580+00:00
-url = "https://files.pythonhosted.org/packages/bd/5f/abd979c8d56c4c488ccd4902c9e96bbc96ad604d313da24d503a77900cbc/nab-0.0.33.tar.gz"
-size = 427175
+name = "nab-0.0.34.tar.gz"
+upload-time = 2026-12-14T03:22:35.202329+00:00
+url = "https://files.pythonhosted.org/packages/06/7f/5470aace812e9bc746801a73bf55e7ec6c626f054e4b816972bb8a47111d/nab-0.0.34.tar.gz"
+size = 427183
 
 [packages.sdist.hashes]
-sha256 = "80d663c60b5bfcdafa04fb256b4429a16e472b286171b32d88e2d3e04e44aa56"
+sha256 = "c46dd39cd85d687dfe7460f44d00957000a1831e70b638272e5fbbd6ae03193f"
 
 [[packages.wheels]]
-name = "nab-0.0.33-py3-none-any.whl"
-upload-time = 2026-12-13T01:29:14.053944+00:00
-url = "https://files.pythonhosted.org/packages/a2/8a/4f319a4b2ef0b7f4cdd918889502325de6e755d49f31ba9f861f88bd43d7/nab-0.0.33-py3-none-any.whl"
-size = 173452
+name = "nab-0.0.34-py3-none-any.whl"
+upload-time = 2026-12-14T03:22:33.801006+00:00
+url = "https://files.pythonhosted.org/packages/28/04/7d0d73c4e759b7e5ede2762679929e4c1dff36d94c25c7c65e22b70f95ad/nab-0.0.34-py3-none-any.whl"
+size = 173451
 
 [packages.wheels.hashes]
-sha256 = "c54063b59cfcdc519d901833b27d2657715fe661b55b67a88a380327bee65e41"
+sha256 = "e9b6a0b3632e65b87c87842edef6f5dd931ec3f3f6c268eeab6bfb38a6744b9f"
 
 [[packages]]
 name = "nab-candidates"
-version = "0.0.33"
+version = "0.0.34"
 marker = "\"project-runtime\" in dependency_groups"
 requires-python = ">=3.10"
 dependencies = [
@@ -330,26 +330,26 @@ dependencies = [
 index = "https://pypi.org/simple/"
 
 [packages.sdist]
-name = "nab_candidates-0.0.33.tar.gz"
-upload-time = 2026-12-13T01:28:40.770235+00:00
-url = "https://files.pythonhosted.org/packages/45/44/1b7cb8cea59763d505e236b260eb29d0effa780dd92e67514664a8b8bb03/nab_candidates-0.0.33.tar.gz"
-size = 68595
+name = "nab_candidates-0.0.34.tar.gz"
+upload-time = 2026-12-14T03:21:58.133865+00:00
+url = "https://files.pythonhosted.org/packages/c7/5d/e2c37324373e6bcf6b79dbc0ccf2485c1130d610b5e778a07749302682f5/nab_candidates-0.0.34.tar.gz"
+size = 72170
 
 [packages.sdist.hashes]
-sha256 = "5c0c9fbdca2ced16c181dc143661dafeeb8c26c59f5f1928d7a0076cc085fc29"
+sha256 = "afc3834979e187b3f1737afd61b2c94c955b4ce71cfdd86fbc0c4a3bb131d1cc"
 
 [[packages.wheels]]
-name = "nab_candidates-0.0.33-py3-none-any.whl"
-upload-time = 2026-12-13T01:28:39.163580+00:00
-url = "https://files.pythonhosted.org/packages/e7/93/1d3e938134f7257afd263b770206da33a1d6ef32cc4905b8109302a84e66/nab_candidates-0.0.33-py3-none-any.whl"
-size = 43986
+name = "nab_candidates-0.0.34-py3-none-any.whl"
+upload-time = 2026-12-14T03:21:56.935954+00:00
+url = "https://files.pythonhosted.org/packages/56/18/28359721afb927119057db0ab48be14b946620c7549e476586f9b57f7ee4/nab_candidates-0.0.34-py3-none-any.whl"
+size = 45730
 
 [packages.wheels.hashes]
-sha256 = "275683f988ca8eb4242ba074dbb32d24b236b610d7524ed3cb7a8b8e184db952"
+sha256 = "a556eff0ebb5fa337405b29015c1affc4b25bb7fc7350b3182a08c80963fc424"
 
 [[packages]]
 name = "nab-index"
-version = "0.0.33"
+version = "0.0.34"
 marker = "\"project-runtime\" in dependency_groups"
 requires-python = ">=3.10"
 dependencies = [
@@ -360,26 +360,26 @@ dependencies = [
 index = "https://pypi.org/simple/"
 
 [packages.sdist]
-name = "nab_index-0.0.33.tar.gz"
-upload-time = 2026-12-13T01:28:51.834087+00:00
-url = "https://files.pythonhosted.org/packages/aa/82/ac0e698b81a55bb332b87f98a4f5dc12980cf54cf1dc583ecec9dd92b0e9/nab_index-0.0.33.tar.gz"
-size = 284303
+name = "nab_index-0.0.34.tar.gz"
+upload-time = 2026-12-14T03:22:07.017288+00:00
+url = "https://files.pythonhosted.org/packages/66/36/c3fbf1a626ff44f271a5430cee0e4ba3a291213557e5acfbd093632c2e55/nab_index-0.0.34.tar.gz"
+size = 284315
 
 [packages.sdist.hashes]
-sha256 = "009b548c897b310f311bd26e407d63b15c3a4fabb45e0fea184efd518fa5b694"
+sha256 = "89b6e470b2b91045f4dc996ab9ba4d57137ce40d012a915952bf335f2ebdac38"
 
 [[packages.wheels]]
-name = "nab_index-0.0.33-py3-none-any.whl"
-upload-time = 2026-12-13T01:28:50.419879+00:00
-url = "https://files.pythonhosted.org/packages/6c/b6/56a1825477828115ec49559a74bea5527a9dccaa6bfb96267bcec776a97a/nab_index-0.0.33-py3-none-any.whl"
-size = 140917
+name = "nab_index-0.0.34-py3-none-any.whl"
+upload-time = 2026-12-14T03:22:05.624361+00:00
+url = "https://files.pythonhosted.org/packages/94/b5/1d5dcc6bf4be9bcda3ed9d21d37de152e5087f8caaec41998a36578d7d8b/nab_index-0.0.34-py3-none-any.whl"
+size = 140920
 
 [packages.wheels.hashes]
-sha256 = "b69e351f2d95022722317f529ed598b2227c3f99996c66f8c1a50eb1b219cd79"
+sha256 = "60e29805468a5c3c3b6594b490eb196049b018e0032464a11760eaba27647dff"
 
 [[packages]]
 name = "nab-markersets"
-version = "0.0.33"
+version = "0.0.34"
 marker = "\"project-runtime\" in dependency_groups"
 requires-python = ">=3.10"
 dependencies = [
@@ -388,26 +388,26 @@ dependencies = [
 index = "https://pypi.org/simple/"
 
 [packages.sdist]
-name = "nab_markersets-0.0.33.tar.gz"
-upload-time = 2026-12-13T01:28:32.170558+00:00
-url = "https://files.pythonhosted.org/packages/2c/67/7ef591a9412ef58474cfec0b254cbcdb8504003828b130dcfbf74eaf58d0/nab_markersets-0.0.33.tar.gz"
-size = 116434
+name = "nab_markersets-0.0.34.tar.gz"
+upload-time = 2026-12-14T03:21:49.529584+00:00
+url = "https://files.pythonhosted.org/packages/ce/d8/dcf79b44cc1ef232d1d075bb4efdd8792e660420e2cb433e4bc2f3cf205c/nab_markersets-0.0.34.tar.gz"
+size = 116446
 
 [packages.sdist.hashes]
-sha256 = "130648dccbc5dbafd7834d7260986db078689c24daeb2316e51156d8c08f2968"
+sha256 = "1eca361c2c360fdf657cf4231358e4b4288dfbb8b0a957c1bd7bfd239581bf86"
 
 [[packages.wheels]]
-name = "nab_markersets-0.0.33-py3-none-any.whl"
-upload-time = 2026-12-13T01:28:31.111240+00:00
-url = "https://files.pythonhosted.org/packages/2c/ab/21ce4060ede1901094760fe28b28686ebd9f771bfcf05c8d39dd5c77a3be/nab_markersets-0.0.33-py3-none-any.whl"
+name = "nab_markersets-0.0.34-py3-none-any.whl"
+upload-time = 2026-12-14T03:21:48.186508+00:00
+url = "https://files.pythonhosted.org/packages/ff/24/849505810c1d7408e7896fd3e1a2b1e78b31fdce3561b0e74d10f16c8d57/nab_markersets-0.0.34-py3-none-any.whl"
 size = 55997
 
 [packages.wheels.hashes]
-sha256 = "d1b5391ce600499a379c09c016f31bacc36665610fd7eb2200c196ea508eb27b"
+sha256 = "462a0980dad48942dfeb0eb4722b909f46afe027e7cabb38196a8ca0fe9f5c20"
 
 [[packages]]
 name = "nab-project"
-version = "0.0.33"
+version = "0.0.34"
 marker = "\"project-runtime\" in dependency_groups"
 requires-python = ">=3.10"
 dependencies = [
@@ -424,26 +424,26 @@ dependencies = [
 index = "https://pypi.org/simple/"
 
 [packages.sdist]
-name = "nab_project-0.0.33.tar.gz"
-upload-time = 2026-12-13T01:29:07.901679+00:00
-url = "https://files.pythonhosted.org/packages/43/22/105ed6b257e3df9a6a082559820612de3f3f3b0b223a68cf002b546e5d7f/nab_project-0.0.33.tar.gz"
-size = 694091
+name = "nab_project-0.0.34.tar.gz"
+upload-time = 2026-12-14T03:22:25.908055+00:00
+url = "https://files.pythonhosted.org/packages/ff/6b/9e1c8fe1095073c910863f2225a7a6056f2ad68e4126e7854fb86f83a907/nab_project-0.0.34.tar.gz"
+size = 694241
 
 [packages.sdist.hashes]
-sha256 = "9e6572a219d246323ff0b0643144f500e0dbd5f45d49f17d7a020348d85fe323"
+sha256 = "5fb3189bb66131968ffb1761e97932b2d17892d6297fd7f2523bf9f123447306"
 
 [[packages.wheels]]
-name = "nab_project-0.0.33-py3-none-any.whl"
-upload-time = 2026-12-13T01:29:06.506917+00:00
-url = "https://files.pythonhosted.org/packages/47/26/d85fdaa33b31e0be9a8e6e70e66532e831acbf602f5f7175266ff6588c85/nab_project-0.0.33-py3-none-any.whl"
-size = 249733
+name = "nab_project-0.0.34-py3-none-any.whl"
+upload-time = 2026-12-14T03:22:24.245971+00:00
+url = "https://files.pythonhosted.org/packages/13/d0/f8ab522bc517685b92cc65cbd772017b8d86e67b9294b0a8d318279e210d/nab_project-0.0.34-py3-none-any.whl"
+size = 249732
 
 [packages.wheels.hashes]
-sha256 = "de5d05b5edfe5dab90f2b075db8cf167c796c79869e7081ecff77dd858574277"
+sha256 = "d41f92af4ede47fdd589aa5f4fbf1297105d7f591da5b61fbb0a714bc2ca3afb"
 
 [[packages]]
 name = "nab-provider"
-version = "0.0.33"
+version = "0.0.34"
 marker = "\"project-runtime\" in dependency_groups"
 requires-python = ">=3.10"
 dependencies = [
@@ -456,47 +456,47 @@ dependencies = [
 index = "https://pypi.org/simple/"
 
 [packages.sdist]
-name = "nab_provider-0.0.33.tar.gz"
-upload-time = 2026-12-13T01:29:00.028630+00:00
-url = "https://files.pythonhosted.org/packages/91/23/230f263edd41aa86ec082ca64e20f48444652f7c77e8eca090bffb4b4a62/nab_provider-0.0.33.tar.gz"
-size = 466726
+name = "nab_provider-0.0.34.tar.gz"
+upload-time = 2026-12-14T03:22:16.478513+00:00
+url = "https://files.pythonhosted.org/packages/c7/41/9b488bb0153212c4333b9d35958ae439f767c7af13cea43ed3aa622f8da9/nab_provider-0.0.34.tar.gz"
+size = 466960
 
 [packages.sdist.hashes]
-sha256 = "48d1217f429ebb590a73909d85e8806eae399963f30269e2d34fa7c80af03b7a"
+sha256 = "95351e7e97e262857155344a9a23c12dd50358071bfea8a6d3e85607181f2295"
 
 [[packages.wheels]]
-name = "nab_provider-0.0.33-py3-none-any.whl"
-upload-time = 2026-12-13T01:28:58.667412+00:00
-url = "https://files.pythonhosted.org/packages/13/02/6a5e7515e5859afefa6269fb79afabe83fb0e8e0914701205cbce822c25c/nab_provider-0.0.33-py3-none-any.whl"
-size = 233136
+name = "nab_provider-0.0.34-py3-none-any.whl"
+upload-time = 2026-12-14T03:22:14.749613+00:00
+url = "https://files.pythonhosted.org/packages/48/d5/3465f1e9d8e265611aae186d9bf5d2902379e2b4428dab269ddb186b1e0c/nab_provider-0.0.34-py3-none-any.whl"
+size = 233070
 
 [packages.wheels.hashes]
-sha256 = "2c437ad42e7ffaeb6e3f6945f6c71167645d72886a2bbdff812178466d55124a"
+sha256 = "defb3280205c9cc77bf5f5f837dcf63d8f7e37d18a63adad9f8b740a27f058dd"
 
 [[packages]]
 name = "nab-resolver"
-version = "0.0.33"
+version = "0.0.34"
 marker = "\"project-runtime\" in dependency_groups"
 requires-python = ">=3.10"
 index = "https://pypi.org/simple/"
 
 [packages.sdist]
-name = "nab_resolver-0.0.33.tar.gz"
-upload-time = 2026-12-13T01:28:26.054264+00:00
-url = "https://files.pythonhosted.org/packages/13/dd/d81de0ec833339f6d8a08eddd007dbc055827b62df8004e76f742fe58be3/nab_resolver-0.0.33.tar.gz"
-size = 202118
+name = "nab_resolver-0.0.34.tar.gz"
+upload-time = 2026-12-14T03:21:40.343557+00:00
+url = "https://files.pythonhosted.org/packages/c2/da/198fc961e1fb5f5f089825e0246cdd003820eddb4e8f04047e15600c01cb/nab_resolver-0.0.34.tar.gz"
+size = 202206
 
 [packages.sdist.hashes]
-sha256 = "8f5e23fed1cfbd6d7ebdefe10ae5a8ce5a58d31a6aa33336f80d66bf16313f1c"
+sha256 = "37426997dc957a5f290a4380b503be1f2447924475d05671afa813f02a508d26"
 
 [[packages.wheels]]
-name = "nab_resolver-0.0.33-py3-none-any.whl"
-upload-time = 2026-12-13T01:28:24.782239+00:00
-url = "https://files.pythonhosted.org/packages/fa/3b/2cf93531f23b2f20574d671611646b5b25faebc283e8d07f6df896c76c67/nab_resolver-0.0.33-py3-none-any.whl"
-size = 79624
+name = "nab_resolver-0.0.34-py3-none-any.whl"
+upload-time = 2026-12-14T03:21:39.030023+00:00
+url = "https://files.pythonhosted.org/packages/d6/8d/ef13f7fc3f16563dcd8639fbf4cabd5ceb9854b2f56b9fa812aa02845ba5/nab_resolver-0.0.34-py3-none-any.whl"
+size = 79705
 
 [packages.wheels.hashes]
-sha256 = "08a57e65d2b9582b5933b1e2451340a942f4018a40d800414327784ab44be3fc"
+sha256 = "e6622bea8c5c1fc7c8887cb61d85056b69ecfc1e3c90d0f68a470aaa2b4b97bf"
 
 [[packages]]
 name = "ninja"
@@ -748,7 +748,7 @@ sha256 = "f7162d580a96386a8eb096da06215f981f547d1490f03055ef99e323bc2da427"
 
 [[packages]]
 name = "python-sbom"
-version = "0.6.0"
+version = "0.7.1"
 marker = "\"build\" in dependency_groups"
 requires-python = ">=3.11"
 dependencies = [
@@ -760,53 +760,53 @@ dependencies = [
 index = "https://pypi.org/simple/"
 
 [packages.sdist]
-name = "python_sbom-0.6.0.tar.gz"
-upload-time = 2026-12-14T23:04:05.792011+00:00
-url = "https://files.pythonhosted.org/packages/d0/c2/50ded9494732353e12beb1a7ad8d6118f489fb4dc2d2c54d1fcad6ca6a30/python_sbom-0.6.0.tar.gz"
-size = 302536
+name = "python_sbom-0.7.1.tar.gz"
+upload-time = 2026-12-19T03:57:38.336426+00:00
+url = "https://files.pythonhosted.org/packages/a8/31/70b97fdb048047f113280272c655676285e70c62f3af78389af32c515c07/python_sbom-0.7.1.tar.gz"
+size = 302762
 
 [packages.sdist.hashes]
-sha256 = "421c17401046b3eeafb5b46cdac1ff3b5d56664ea63fb2b0155977fe11c54898"
+sha256 = "8bd026d6f6b15d6c00d7ae8ff853aec50981496e1fb73a171c0f3ec7c29fda95"
 
 [[packages.wheels]]
-name = "python_sbom-0.6.0-py3-none-any.whl"
-upload-time = 2026-12-14T23:04:04.359748+00:00
-url = "https://files.pythonhosted.org/packages/0b/4a/60df1a61f6ceb6b320a292034464282ec0ba998c3e9d1a8f6bce6d9f9479/python_sbom-0.6.0-py3-none-any.whl"
-size = 212123
+name = "python_sbom-0.7.1-py3-none-any.whl"
+upload-time = 2026-12-19T03:57:36.941245+00:00
+url = "https://files.pythonhosted.org/packages/b1/c2/2edb304ce5620165623928980ae491ebb2c93a06d12df3363cb4b3b23b57/python_sbom-0.7.1-py3-none-any.whl"
+size = 212131
 
 [packages.wheels.hashes]
-sha256 = "db79ba585768e1b996b43d15b7fcd635b570a44cc811a53089535f31a46facd7"
+sha256 = "0e39e9481a9df18971e504ce1a67206126f9b6cccade6e642f4009522123239d"
 
 [[packages]]
 name = "python-sbom-backend"
-version = "0.1.0"
+version = "0.1.2"
 marker = "\"build\" in dependency_groups"
 requires-python = ">=3.9"
 index = "https://pypi.org/simple/"
 
 [packages.sdist]
-name = "python_sbom_backend-0.1.0.tar.gz"
-upload-time = 2026-12-14T23:46:03.424489+00:00
-url = "https://files.pythonhosted.org/packages/8f/43/75dcfa5ad0b78a048fa78708966cc71a7496f856ea4c625b87b6aab776a4/python_sbom_backend-0.1.0.tar.gz"
-size = 4083
+name = "python_sbom_backend-0.1.2.tar.gz"
+upload-time = 2026-12-22T01:31:52.768209+00:00
+url = "https://files.pythonhosted.org/packages/d7/6a/9751679fadb651ca4566fef14e5c7edad316ef885e6f5f5a089c4ffc5ba6/python_sbom_backend-0.1.2.tar.gz"
+size = 5281
 
 [packages.sdist.hashes]
-sha256 = "b58650e8fb0a74c886238e2118da60fde4019612f0ee59ea89ee9509addc721f"
+sha256 = "2c84213b403651550fe36053b90ef825346d20d69f93f56e835950b824bf13e4"
 
 [[packages.wheels]]
-name = "python_sbom_backend-0.1.0-py3-none-any.whl"
-upload-time = 2026-12-14T23:46:02.139523+00:00
-url = "https://files.pythonhosted.org/packages/26/72/50a8d7b514298625b39b2c927cb74609289bcf526ed3af6aa7e6db392c57/python_sbom_backend-0.1.0-py3-none-any.whl"
-size = 4764
+name = "python_sbom_backend-0.1.2-py3-none-any.whl"
+upload-time = 2026-12-22T01:31:51.754962+00:00
+url = "https://files.pythonhosted.org/packages/4f/2b/0b6ff3f2338a483b102cfa40a8b9a6b89a2219347c44932a306623ab045b/python_sbom_backend-0.1.2-py3-none-any.whl"
+size = 4751
 
 [packages.wheels.hashes]
-sha256 = "87b9cf025112a49be83e18a4d3358dbfec07de0001000b2268b58055a2badbb7"
+sha256 = "00127e1ff650cb528a9ee65e1fb98fae8507252044c4e8c4d6d0d49ab8615d71"
 
 [[packages]]
 name = "scikit-build-core"
-version = "1.1.2"
+version = "1.2.1"
 marker = "\"build\" in dependency_groups"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 dependencies = [
     { name = "packaging" },
     { name = "pathspec" },
@@ -814,22 +814,22 @@ dependencies = [
 index = "https://pypi.org/simple/"
 
 [packages.sdist]
-name = "scikit_build_core-1.1.2.tar.gz"
-upload-time = 2026-11-03T02:12:41.676231+00:00
-url = "https://files.pythonhosted.org/packages/30/8a/a1777e7eef0e91cc182b8a1eea3b88be6520c7b5afaf08232a7d8899c0ae/scikit_build_core-1.1.2.tar.gz"
-size = 519494
+name = "scikit_build_core-1.2.1.tar.gz"
+upload-time = 2026-12-18T23:30:21.748343+00:00
+url = "https://files.pythonhosted.org/packages/04/59/276828dd7f3628a4df0080838e8f4090c28ae1afaa631a631db525271a19/scikit_build_core-1.2.1.tar.gz"
+size = 538508
 
 [packages.sdist.hashes]
-sha256 = "7893709119c5ab1be75cd10442383132c9433b9f104dacef5185949efbea7974"
+sha256 = "551b512ec95dcaf83d9b7cbdbf75f3c48a32f957a0c276a278acbe026c1639d3"
 
 [[packages.wheels]]
-name = "scikit_build_core-1.1.2-py3-none-any.whl"
-upload-time = 2026-11-03T02:12:39.967867+00:00
-url = "https://files.pythonhosted.org/packages/cb/8e/f13e5d7dc75fc979464d5bcc1bc762b07133df3d09d667c34727dfd8b0e8/scikit_build_core-1.1.2-py3-none-any.whl"
-size = 295520
+name = "scikit_build_core-1.2.1-py3-none-any.whl"
+upload-time = 2026-12-18T23:30:20.009357+00:00
+url = "https://files.pythonhosted.org/packages/08/1e/0ac5e3c44ef24524b8baa4935230f1d6b30e664b33ec9bab101fe96539bb/scikit_build_core-1.2.1-py3-none-any.whl"
+size = 300747
 
 [packages.wheels.hashes]
-sha256 = "7f4f959a467692db50bdd1ea7ce1507f2c7972e6023b753ee302d169bc4cec85"
+sha256 = "e90df8cb74c7e5a8419f3228bc89001a93ec4d51e7f39c7170f2e28e76e2e998"
 
 [[packages]]
 name = "setuptools"
@@ -1095,28 +1095,28 @@ sha256 = "9aaaedaefaf06d8b206278cf8b5012bc897f485a874503501e12d776df78951c"
 
 [[packages]]
 name = "urllib3"
-version = "2.8.0"
+version = "2.8.1"
 marker = "\"project-runtime\" in dependency_groups"
 requires-python = ">=3.10"
 index = "https://pypi.org/simple/"
 
 [packages.sdist]
-name = "urllib3-2.8.0.tar.gz"
-upload-time = 2026-09-15T19:29:36.253420+00:00
-url = "https://files.pythonhosted.org/packages/e3/05/b17359e1cefb4f909b5e40b1b90a496d987258916dbbf88e842c729f510e/urllib3-2.8.0.tar.gz"
-size = 458972
+name = "urllib3-2.8.1.tar.gz"
+upload-time = 2026-12-15T06:58:42.355697+00:00
+url = "https://files.pythonhosted.org/packages/d4/a4/bbf89623456fed491a6620fb1983795ae40d3bdd29baa3816895f4047240/urllib3-2.8.1.tar.gz"
+size = 538743
 
 [packages.sdist.hashes]
-sha256 = "63bf2ead4c879426ebf22ef2a781eeb4aa3b4ae798a0435506f8687fd5bb9b63"
+sha256 = "e7d3300530d62cdca7358781619e2d9ec169098e948ec0a2c5bef45b652f6b95"
 
 [[packages.wheels]]
-name = "urllib3-2.8.0-py3-none-any.whl"
-upload-time = 2026-09-15T19:29:34.577402+00:00
-url = "https://files.pythonhosted.org/packages/92/9d/c4e665119135114480843e7ab388fa94d8480650450e6f8e26b70d323a4c/urllib3-2.8.0-py3-none-any.whl"
-size = 135717
+name = "urllib3-2.8.1-py3-none-any.whl"
+upload-time = 2026-12-15T06:58:41.065839+00:00
+url = "https://files.pythonhosted.org/packages/2a/6c/4df62db7d535c9b55abf7dfc92f86f15234eb82f7f45ce9ffc2be9f70743/urllib3-2.8.1-py3-none-any.whl"
+size = 137362
 
 [packages.wheels.hashes]
-sha256 = "0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3"
+sha256 = "12e17a1ecf5a4b92c85b50e43c624b039033bf0ffadb98f77cd8e53fa57b0435"
 
 [[packages]]
 name = "vcs-versioning"
@@ -1172,15 +1172,13 @@ size = 11280
 sha256 = "04e15df7083642d5b791e51f597cffef8a92d770ecf5160c529b5a7b53b40100"
 
 [tool.nab]
-nab-version = "0.0.32"
-created-at = 2026-12-16T03:22:49.190709+00:00
+nab-version = "0.0.34"
+created-at = 2026-12-29T16:08:11.459685+00:00
 command-line = [
     "nab",
     "lock",
-    "--no-cache",
-    "pyproject.toml",
-    "--groups",
-    "build",
+    "--output",
+    "pylock.build.toml",
     "--project-matrix-python",
     ">=3.14,<3.16",
     "--project-matrix-platforms",
@@ -1193,8 +1191,9 @@ command-line = [
     "--project-matrix-implementations",
     "cpython",
     "pypy",
-    "--output",
-    "pylock.build.toml",
+    "--no-cache",
+    "--groups",
+    "build",
     "--upgrade",
 ]
 input-path = "pyproject.toml"
@@ -1216,6 +1215,6 @@ cli-project-overrides = [
 
 [tool.nab.validation]
 version = 1
-all-inputs-sha256 = "d05ddc5ae35e8fb722fceaec3590f1bbf5263e166e86f35b2f073e9a2c39a3cb"
-selection-inputs-sha256 = "6a058b49fc2ac92164f8eee90fd6782128840306500fad1ca671350be2f96d73"
-contents-sha256 = "2a044a6c8366d55993b190428dc2e8d921e10188c70b968db1a66b5fc91726d4"
+all-inputs-sha256 = "1eaadbeaab30b1780a38994cf1b559660d3a648dab654e3b40ea81982d6a556c"
+selection-inputs-sha256 = "3a0fdd54a7acbe85cf8dfd82ea46ad11a1a1649839d8f9f63c32afdb86a9dbb1"
+contents-sha256 = "d91a3a6e2fa8a01cab513d1de31ed08d1ff8b44c2f32281632db2f1370126a2f"

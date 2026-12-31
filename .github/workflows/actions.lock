@@ -6,11 +6,11 @@ workflows:
     '.github/workflows/check.yaml':
         - 'actions/checkout@v7.0.1'
         - 'astral-sh/setup-uv@v10.4.2'
-        - 'taiki-e/install-action@v2.91.0'
+        - 'taiki-e/install-action@v2.91.6'
         - 'tox-dev/github-workflows@6.9.0'
     '.github/workflows/codeql.yaml': []
     '.github/workflows/dist.yaml':
-        - 'actions-rust-lang/setup-rust-toolchain@v2.0.1'
+        - 'actions-rust-lang/setup-rust-toolchain@v2.0.2'
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
         - 'astral-sh/setup-uv@v10.4.2'
@@ -29,9 +29,9 @@ workflows:
     '.github/workflows/scorecard.yaml': []
     '.github/workflows/upgrade-release-tools.yaml': []
 dependencies:
-    'actions-rust-lang/setup-rust-toolchain@v2.0.1':
-        ref: 'v2.0.1'
-        commit: 'sha1-a188e68d0fd2bd36ad51dccb2b07ba6e75105f30'
+    'actions-rust-lang/setup-rust-toolchain@v2.0.2':
+        ref: 'v2.0.2'
+        commit: 'sha1-3f76200202540b8520e0c156f4476e06c333d410'
         owner_id: 103899579
         repo_id: 482610590
         uses:
@@ -85,9 +85,9 @@ dependencies:
         commit: 'sha1-d1527c8f67ef9af357290475d4af4b0fab8f12e0'
         owner_id: 580492
         repo_id: 298565987
-    'taiki-e/install-action@v2.91.0':
-        ref: 'v2.91.0'
-        commit: 'sha1-6b1983e84476c97f6b18dcdbcd440e2c7b9cb579'
+    'taiki-e/install-action@v2.91.6':
+        ref: 'v2.91.6'
+        commit: 'sha1-cb21635faa06ceaf680d847699fdb2eecaf38b39'
         owner_id: 43724913
         repo_id: 442947557
     'tox-dev/github-workflows@6.9.0':
