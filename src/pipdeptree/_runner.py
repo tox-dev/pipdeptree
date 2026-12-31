@@ -81,7 +81,8 @@ def _write(stream: TextIO, value: bytes, *, graphviz_format: str | None) -> None
     if not value:
         return
     is_redirected = not stream.isatty()
-    is_graphviz_text = (graphviz_format or "").partition(":")[0] in _GRAPHVIZ_TEXT_FORMATS
+    base_format = (graphviz_format or "").partition(":")[0]
+    is_graphviz_text = base_format in _GRAPHVIZ_TEXT_FORMATS
     preserve_output_bytes = is_redirected or is_graphviz_text
     try:
         text = value.decode()
@@ -105,7 +106,7 @@ def _write(stream: TextIO, value: bytes, *, graphviz_format: str | None) -> None
     if preserve_output_bytes:
         stream.buffer.write(value)
         return
-    with tempfile.NamedTemporaryFile(suffix=f".{graphviz_format}", delete=False) as temporary:
+    with tempfile.NamedTemporaryFile(suffix=f".{base_format}", delete=False) as temporary:
         temporary.write(value)
     sys.stderr.write(f"Binary output file written to: {temporary.name}\n")
     sys.stderr.write("Opening file with default application...\n")

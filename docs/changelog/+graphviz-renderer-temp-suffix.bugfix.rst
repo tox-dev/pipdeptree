@@ -1,0 +1,1 @@
+Use only the base Graphviz format before ``:`` as the temporary file extension when opening binary graph outputs on a terminal (such as ``png:cairo``), avoiding invalid filenames on Windows and unrecognized extensions on POSIX.
