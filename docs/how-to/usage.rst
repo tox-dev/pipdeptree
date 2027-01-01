@@ -854,10 +854,6 @@ pipdeptree warns about conflicting and circular dependencies on stderr. Control 
 - ``-w silence``: hide warnings and exit 0.
 - ``-w fail``: show warnings and exit 1 if pipdeptree finds a problem (useful in CI).
 
-These warnings appear only with the ``text``, ``rich`` and ``freeze`` formats. When a ``--packages`` pattern matches no
-package, pipdeptree writes no output and, with every format, reports the pattern on stderr. ``-w`` controls this message
-too, so ``-w fail`` exits 1.
-
 A ``Requires-Dist`` entry that does not parse produces an ``Invalid requirement found`` warning, and pipdeptree leaves
 it out of the tree. pipdeptree treats a marker longer than 1024 bytes or with more than 16 ``extra`` comparisons the
 same way without parsing it. The same holds for an entry with more than 4096 bytes before its marker, or with more
