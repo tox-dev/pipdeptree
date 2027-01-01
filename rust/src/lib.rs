@@ -338,7 +338,7 @@ fn prepare_graph(
         }
     }
     if let Err(error) = graph.apply_filters(&filter_spec) {
-        return Err(filter_failure(&error, ctx, stderr, warned));
+        return Err(filter_failure(&error, ctx, options.warn, stderr));
     }
     Ok(Prepared {
         graph,
@@ -350,8 +350,8 @@ fn prepare_graph(
 fn filter_failure(
     error: &FilterError,
     ctx: &RenderContext,
+    requested_warn: WarningMode,
     mut stderr: String,
-    warned: bool,
 ) -> Execution {
     let message = error.to_string();
     match error {
@@ -362,15 +362,13 @@ fn filter_failure(
             graphviz_format: ctx.graphviz_format.clone(),
             mermaid: None,
         },
+        // Honor the requested mode here even when ctx.warning_mode silences dependency warnings for this format.
         FilterError::Unmatched(_) => {
-            let warned = if ctx.warning_mode == WarningMode::Silence {
-                warned
-            } else {
+            if requested_warn != WarningMode::Silence {
                 writeln!(stderr, "{message}").expect("writing to a string cannot fail");
-                true
-            };
+            }
             Execution {
-                code: i32::from(ctx.warning_mode == WarningMode::Fail && warned),
+                code: i32::from(requested_warn == WarningMode::Fail),
                 stdout: Vec::new(),
                 stderr,
                 graphviz_format: ctx.graphviz_format.clone(),
