@@ -304,6 +304,46 @@ fn reports_unmatched_filters(
 }
 
 #[rstest]
+#[case::suppress(
+    "suppress",
+    0,
+    "No packages matched using the following patterns: absent\n"
+)]
+#[case::silence("silence", 0, "")]
+#[case::fail(
+    "fail",
+    1,
+    "No packages matched using the following patterns: absent\n"
+)]
+fn reports_unmatched_filters_for_non_text_output(
+    complex_site: PackageSite,
+    #[values("json", "json-tree", "cyclonedx-json", "mermaid", "graphviz-dot")] format: &str,
+    #[case] warning: &str,
+    #[case] code: i32,
+    #[case] stderr: &str,
+) {
+    let output = execute(&[
+        "--path",
+        complex_site.path().to_str().unwrap(),
+        "--packages",
+        "root,absent",
+        "--output",
+        format,
+        "--warn",
+        warning,
+    ]);
+
+    assert_eq!(
+        (
+            output.code,
+            output.stdout.is_empty(),
+            output.stderr.as_str()
+        ),
+        (code, true, stderr)
+    );
+}
+
+#[rstest]
 #[case::json(&["--json"])]
 #[case::json_tree(&["--json-tree"])]
 #[case::mermaid(&["--mermaid"])]
