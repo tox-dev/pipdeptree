@@ -18,7 +18,7 @@ def _main() -> None:
         **os.environ,
         "CARGO_TARGET_DIR": str(target),
         "PIPDEPTREE_VERSION": version,
-        # Meson runs this script with the interpreter it builds for; PyO3 would otherwise take one from PATH.
+        # Meson runs this script with the interpreter it builds for; PyO3 would pick the virtualenv or PATH python.
         "PYO3_PYTHON": sys.executable,
     }
     command = [
