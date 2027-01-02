@@ -613,15 +613,31 @@ def test_cli_index_builds_dynamic_local_source(
     assert (code, capsys.readouterr().out) == (0, "local==1\n")
 
 
+@pytest.mark.parametrize(
+    ("requirement", "expected"),
+    [
+        pytest.param("demo @ git+{source}@{commit}", "demo==1\n", id="plain"),
+        pytest.param(
+            "demo[feature] @ git+{source}@{commit}",
+            "demo==1\n└── leaf [required: Any, candidate: 2, extra: feature]\n",
+            id="extra",
+        ),
+        pytest.param("demo @ git+{source}-missing@{commit} ; python_version < '3'", "\n", id="false-marker"),
+    ],
+)
 def test_cli_index_resolves_pinned_git_source(
     entry_point: Callable[[Sequence[str] | None], int | None],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    requirement: str,
+    expected: str,
 ) -> None:
     source: Final[Path] = tmp_path / "source"
     source.mkdir()
-    (source / "pyproject.toml").write_text('[project]\nname = "demo"\nversion = "1"\n')
+    (source / "pyproject.toml").write_text(
+        '[project]\nname = "demo"\nversion = "1"\n[project.optional-dependencies]\nfeature = ["leaf"]\n'
+    )
     executable: Final[str | None] = shutil.which("git")
     assert executable is not None
     monkeypatch.setenv("GIT_DEFAULT_HASH", "sha1")
@@ -633,16 +649,18 @@ def test_cli_index_resolves_pinned_git_source(
     ).stdout.strip()
     index: Final[Path] = tmp_path / "index"
     index.mkdir()
+    with zipfile.ZipFile(index / "leaf-2-py3-none-any.whl", "w") as wheel:
+        wheel.writestr("leaf-2.dist-info/METADATA", "Metadata-Version: 2.1\nName: leaf\nVersion: 2\n")
     monkeypatch.setenv("NAB_CACHE_DIR", str(tmp_path / "cache"))
 
     code: Final[int | None] = entry_point([
         "from-index",
-        f"demo @ git+{source.as_uri()}@{commit}",
+        requirement.format(source=source.as_uri(), commit=commit),
         "--index-url",
         index.as_uri(),
     ])
 
-    assert (code, capsys.readouterr()) == (0, ("demo==1\n", ""))
+    assert (code, capsys.readouterr()) == (0, (expected, ""))
 
 
 @pytest.mark.parametrize(

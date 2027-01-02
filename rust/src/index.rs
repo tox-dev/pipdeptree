@@ -68,6 +68,8 @@ struct LocalSource {
 struct VcsSource {
     name: String,
     url: String,
+    #[serde(skip)]
+    dependency: String,
 }
 
 #[derive(Clone, Copy)]
@@ -585,7 +587,7 @@ fn parse_requirement(
         return Ok(());
     }
     if let Some(VersionOrUrl::Url(url)) = &requirement.version_or_url {
-        return translate_url(requirement.name.to_string(), url, inputs);
+        return translate_url(&requirement, url, marker, inputs);
     }
     inputs.requirements.push(with_marker(&requirement, marker));
     Ok(())
@@ -606,6 +608,7 @@ fn translate_source(raw: &str, base: &Path, inputs: &mut Inputs) -> Result<(), E
             inputs.vcs_sources.push(VcsSource {
                 name: name.to_string(),
                 url: raw.to_string(),
+                dependency: name.to_string(),
             });
             return Ok(());
         }
@@ -625,21 +628,34 @@ fn egg_fragment_name(url: &str) -> Option<&str> {
         .filter(|name| !name.is_empty())
 }
 
-fn translate_url(name: String, url: &VerbatimUrl, inputs: &mut Inputs) -> Result<(), Error> {
+fn translate_url(
+    requirement: &Requirement<VerbatimUrl>,
+    url: &VerbatimUrl,
+    marker: Option<&str>,
+    inputs: &mut Inputs,
+) -> Result<(), Error> {
     let value = url
         .given()
         .expect("requirements parsed from user input retain their URL")
         .to_owned();
     if value.starts_with("git+") {
         validate_vcs_pin(&value)?;
-        inputs.vcs_sources.push(VcsSource { name, url: value });
+        // The resolver reads the dependency, so it carries the extras and marker the URL drops.
+        let mut dependency = requirement.clone();
+        dependency.clear_url();
+        inputs.vcs_sources.push(VcsSource {
+            name: requirement.name.to_string(),
+            url: value,
+            dependency: with_marker(&dependency, marker),
+        });
         return Ok(());
     }
     if url.scheme() == "file" {
         return add_local_source_path(&file_url_path(&expand_env_vars(&value))?, false, inputs);
     }
     Err(Error::message(format!(
-        "URL requirements are not supported by the index resolver: {name} @ {}",
+        "URL requirements are not supported by the index resolver: {} @ {}",
+        requirement.name,
         printable(&without_credentials(value))
     )))
 }
@@ -789,7 +805,12 @@ fn render_pyproject(inputs: &Inputs) -> String {
             .iter()
             .map(|source| source.name.clone()),
     );
-    dependencies.extend(inputs.vcs_sources.iter().map(|source| source.name.clone()));
+    dependencies.extend(
+        inputs
+            .vcs_sources
+            .iter()
+            .map(|source| source.dependency.clone()),
+    );
     let has_sources = !inputs.local_sources.is_empty() || !inputs.vcs_sources.is_empty();
     let indexes = inputs.indexes.clone().unwrap_or_default();
     let has_nab = !inputs.constraints.is_empty() || has_sources || !indexes.is_empty();
