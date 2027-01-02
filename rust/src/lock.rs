@@ -146,6 +146,6 @@ fn package_name(package: &LockPackage) -> Result<&str, Error> {
 fn applies(marker: Option<&str>, environment: &MarkerEnvironment) -> bool {
     // An unparsable marker cannot be shown to exclude the package, so the entry stays.
     marker.is_none_or(|marker| {
-        Marker::parse(marker, Some(environment)).is_none_or(|marker| marker.applies)
+        Marker::parse_lock(marker, environment).is_none_or(|marker| marker.applies)
     })
 }

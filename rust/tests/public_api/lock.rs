@@ -298,6 +298,47 @@ fn selects_lock_entries_by_marker() {
     );
 }
 
+#[rstest]
+#[case::group_on_another_platform(
+    "'test' in dependency_groups and sys_platform == 'never-a-platform'",
+    false
+)]
+#[case::groups_on_another_platform(
+    "('docs' in dependency_groups or 'test' in dependency_groups) and python_version < '3'",
+    false
+)]
+#[case::absent_group_on_another_platform(
+    "sys_platform == 'never-a-platform' and 'test' not in dependency_groups",
+    false
+)]
+#[case::double_quotes(r#"\"test\" in dependency_groups and python_version < '3'"#, false)]
+#[case::extra_on_another_platform("'socks' in extras and python_version < '3'", false)]
+#[case::group_on_this_platform("'test' in dependency_groups and python_version >= '3'", true)]
+#[case::group_or_another_platform("'test' in dependency_groups or python_version < '3'", true)]
+#[case::group("'test' in dependency_groups", true)]
+#[case::extra("'socks' in extras", true)]
+#[case::unknown_variable("'test' in groups and python_version < '3'", true)]
+#[case::unknown_operator("'test' == dependency_groups and python_version < '3'", true)]
+fn evaluates_lock_markers_that_test_groups_or_extras(#[case] marker: &str, #[case] kept: bool) {
+    let output = execute_lock(
+        &format!(
+            "[[packages]]\nname = \"root\"\nversion = \"1\"\n\
+             [[packages]]\nname = \"guarded\"\nversion = \"2\"\nmarker = \"{marker}\"\n"
+        ),
+        &[],
+    );
+    let expected = if kept {
+        "guarded==2\nroot==1\n"
+    } else {
+        "root==1\n"
+    };
+
+    assert_eq!(
+        (output.code, stdout(&output), output.stderr.as_str()),
+        (0, expected, "")
+    );
+}
+
 #[test]
 fn rejects_unsupported_lock_versions() {
     let directory = tempdir().unwrap();
