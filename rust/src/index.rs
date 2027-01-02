@@ -31,7 +31,6 @@ const RESOLVER_IMPORT_ERROR: &str =
     "The from-index subcommand requires nab, nab-index and nab-project";
 const PYPI_NAME: &str = "pypi";
 const PYPI_URL: &str = "https://pypi.org/simple";
-const GIT_SCHEMES: [&str; 5] = ["git+https", "git+ssh", "git+http", "git+file", "git+git"];
 const SOURCE_CONSTRAINT_ERROR: &str = "source requirements cannot be constraints";
 
 #[derive(Debug, Default)]
@@ -69,6 +68,8 @@ struct LocalSource {
 struct VcsSource {
     name: String,
     url: String,
+    #[serde(skip)]
+    dependency: String,
 }
 
 #[derive(Clone, Copy)]
@@ -136,8 +137,6 @@ struct Tool {
 struct Nab {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     constraints: Vec<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    vcs: Option<VcsPolicy>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     local_sources: Vec<LocalSource>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -153,13 +152,6 @@ struct Nab {
 struct PackageRule {
     r#match: [String; 1],
     build_policy: &'static str,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "kebab-case")]
-struct VcsPolicy {
-    policy: &'static str,
-    allowed_schemes: [&'static str; 5],
 }
 
 pub fn resolve(
@@ -595,7 +587,7 @@ fn parse_requirement(
         return Ok(());
     }
     if let Some(VersionOrUrl::Url(url)) = &requirement.version_or_url {
-        return translate_url(requirement.name.to_string(), url, inputs);
+        return translate_url(&requirement, url, marker, inputs);
     }
     inputs.requirements.push(with_marker(&requirement, marker));
     Ok(())
@@ -616,6 +608,7 @@ fn translate_source(raw: &str, base: &Path, inputs: &mut Inputs) -> Result<(), E
             inputs.vcs_sources.push(VcsSource {
                 name: name.to_string(),
                 url: raw.to_string(),
+                dependency: name.to_string(),
             });
             return Ok(());
         }
@@ -635,21 +628,34 @@ fn egg_fragment_name(url: &str) -> Option<&str> {
         .filter(|name| !name.is_empty())
 }
 
-fn translate_url(name: String, url: &VerbatimUrl, inputs: &mut Inputs) -> Result<(), Error> {
+fn translate_url(
+    requirement: &Requirement<VerbatimUrl>,
+    url: &VerbatimUrl,
+    marker: Option<&str>,
+    inputs: &mut Inputs,
+) -> Result<(), Error> {
     let value = url
         .given()
         .expect("requirements parsed from user input retain their URL")
         .to_owned();
     if value.starts_with("git+") {
         validate_vcs_pin(&value)?;
-        inputs.vcs_sources.push(VcsSource { name, url: value });
+        // The resolver reads the dependency, so it carries the extras and marker the URL drops.
+        let mut dependency = requirement.clone();
+        dependency.clear_url();
+        inputs.vcs_sources.push(VcsSource {
+            name: requirement.name.to_string(),
+            url: value,
+            dependency: with_marker(&dependency, marker),
+        });
         return Ok(());
     }
     if url.scheme() == "file" {
         return add_local_source_path(&file_url_path(&expand_env_vars(&value))?, false, inputs);
     }
     Err(Error::message(format!(
-        "URL requirements are not supported by the index resolver: {name} @ {}",
+        "URL requirements are not supported by the index resolver: {} @ {}",
+        requirement.name,
         printable(&without_credentials(value))
     )))
 }
@@ -799,7 +805,12 @@ fn render_pyproject(inputs: &Inputs) -> String {
             .iter()
             .map(|source| source.name.clone()),
     );
-    dependencies.extend(inputs.vcs_sources.iter().map(|source| source.name.clone()));
+    dependencies.extend(
+        inputs
+            .vcs_sources
+            .iter()
+            .map(|source| source.dependency.clone()),
+    );
     let has_sources = !inputs.local_sources.is_empty() || !inputs.vcs_sources.is_empty();
     let indexes = inputs.indexes.clone().unwrap_or_default();
     let has_nab = !inputs.constraints.is_empty() || has_sources || !indexes.is_empty();
@@ -812,11 +823,8 @@ fn render_pyproject(inputs: &Inputs) -> String {
         tool: has_nab.then(|| Tool {
             nab: Nab {
                 constraints: inputs.constraints.clone(),
-                vcs: (!inputs.vcs_sources.is_empty()).then_some(VcsPolicy {
-                    policy: "allow",
-                    allowed_schemes: GIT_SCHEMES,
-                }),
                 local_sources: inputs.local_sources.clone(),
+                // The resolver's default policy admits the exact URL of each listed source.
                 vcs_sources: inputs.vcs_sources.clone(),
                 // The resolver's default policy already builds a listed local source. A listed
                 // clone needs build-remote, which, set for the whole resolve, would also run the
