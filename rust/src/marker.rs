@@ -36,8 +36,9 @@ impl Marker {
     }
 
     // PEP 751 adds `extras` and `dependency_groups` to the markers of a lock, and pep508_rs knows
-    // neither. A lock render selects no extra or group, so a comparison with one of them counts as
-    // true and only the rest of the marker can rule the package out.
+    // neither. A lock render cannot tell which extras and groups an install selects, so a
+    // comparison with one of them counts as true and only the rest of the marker can rule the
+    // package out.
     pub fn parse_lock(raw: &str, environment: &MarkerEnvironment) -> Option<Self> {
         Self::parse_comparisons(raw, Some(environment), true)
     }
